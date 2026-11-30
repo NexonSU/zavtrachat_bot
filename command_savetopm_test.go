@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -55,6 +56,97 @@ func TestSaveToPMEphemeralCommand(t *testing.T) {
 	}
 	if len(client.callsFor("deleteEphemeralMessage")) != 0 || len(client.callsFor("deleteMessage")) != 0 {
 		t.Error("SaveToPM explicitly deleted the ephemeral command")
+	}
+}
+
+func TestSaveToPMPrivateChatUnavailable(t *testing.T) {
+	for _, album := range []bool{false, true} {
+		for _, ephemeral := range []bool{false, true} {
+			for _, apiErr := range []*gotgbot.TelegramError{
+				{Code: 403, Description: "Forbidden: bot can't initiate conversation with a user"},
+				{Code: 403, Description: "Forbidden: bot was blocked by the user"},
+				{Code: 400, Description: "Bad Request: chat not found"},
+			} {
+				t.Run(fmt.Sprintf("album=%t/ephemeral=%t/%s", album, ephemeral, apiErr.Description), func(t *testing.T) {
+					bot, client := setupTestEnv(t)
+					ctx := pmAlbumContext(bot, "")
+					method := "copyMessage"
+					if album {
+						seedPMAlbum(t, "pm-unavailable", []int64{61, 62})
+						ctx.EffectiveMessage.ReplyToMessage.MediaGroupId = "pm-unavailable"
+						method = "copyMessages"
+					}
+					if ephemeral {
+						ctx.EffectiveMessage.MessageId = 0
+						ctx.EffectiveMessage.EphemeralMessageId = 888
+						ctx.EffectiveMessage.ReceiverUser = &bot.User
+					}
+					client.setError(method, fmt.Errorf("copy failed: %w", apiErr))
+					if err := SaveToPM(bot, ctx); err != nil {
+						t.Fatal(err)
+					}
+					calls := client.callsFor("sendMessage")
+					if len(calls) != 1 || calls[0].Params["chat_id"] != ctx.EffectiveChat.Id {
+						t.Fatalf("expected one notice in the originating chat, got %v", calls)
+					}
+					eph, _ := calls[0].Params["ephemeral_message_parameters"].(*gotgbot.EphemeralMessageParameters)
+					if eph == nil || eph.ReceiverUserId != 42 {
+						t.Fatalf("notice is not restricted to the requesting user: %v", eph)
+					}
+					text := calls[0].Params["text"].(string)
+					for _, want := range []string{"Котик, запусти", `href="https://t.me/testbot"`, "/start", "разблокируй", "повтори команду"} {
+						if !strings.Contains(text, want) {
+							t.Errorf("notice %q is missing %q", text, want)
+						}
+					}
+					if len(client.callsFor("deleteMessage")) != 0 || len(client.callsFor("deleteEphemeralMessage")) != 0 {
+						t.Fatal("failed save removed the command")
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestSaveToPMOtherCopyErrors(t *testing.T) {
+	for _, album := range []bool{false, true} {
+		for _, copyErr := range []error{
+			errors.New("network unavailable"),
+			&gotgbot.TelegramError{Code: 429, Description: "Too Many Requests: retry later"},
+			&gotgbot.TelegramError{Code: 400, Description: "Bad Request: message to copy not found"},
+			&gotgbot.TelegramError{Code: 403, Description: "Forbidden: not enough rights"},
+		} {
+			t.Run(fmt.Sprintf("album=%t/%s", album, copyErr), func(t *testing.T) {
+				bot, client := setupTestEnv(t)
+				ctx := pmAlbumContext(bot, "")
+				method := "copyMessage"
+				if album {
+					seedPMAlbum(t, "pm-other-error", []int64{61, 62})
+					ctx.EffectiveMessage.ReplyToMessage.MediaGroupId = "pm-other-error"
+					method = "copyMessages"
+				}
+				client.setError(method, copyErr)
+				if err := SaveToPM(bot, ctx); !errors.Is(err, copyErr) {
+					t.Fatalf("got error %v, want original copy error %v", err, copyErr)
+				}
+				if len(client.callsFor("sendMessage")) != 0 || len(client.callsFor("deleteMessage")) != 0 {
+					t.Fatal("unrelated failure sent a start notice or removed the command")
+				}
+			})
+		}
+	}
+}
+
+func TestSaveToPMNoticeDeliveryFailure(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	client.setError("copyMessage", &gotgbot.TelegramError{Code: 403, Description: "Forbidden: bot can't initiate conversation with a user"})
+	noticeErr := errors.New("cannot send notice")
+	client.setError("sendMessage", noticeErr)
+	if err := SaveToPM(bot, pmAlbumContext(bot, "")); !errors.Is(err, noticeErr) {
+		t.Fatalf("got %v, want notice delivery error", err)
+	}
+	if len(client.callsFor("sendMessage")) != 1 || len(client.callsFor("deleteMessage")) != 0 {
+		t.Fatal("failed notice was retried publicly or removed the command")
 	}
 }
 

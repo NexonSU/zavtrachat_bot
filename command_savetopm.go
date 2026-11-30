@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"html"
 	"log"
 	"slices"
 	"strconv"
@@ -31,7 +33,7 @@ func SaveToPM(bot *gotgbot.Bot, context *ext.Context) error {
 		slices.Sort(msgIds)
 		msgs, err := Bot.CopyMessages(context.EffectiveSender.User.Id, context.EffectiveChat.Id, msgIds, nil)
 		if err != nil {
-			return err
+			return saveToPMCopyError(bot, context, err)
 		}
 		if len(msgs) == 0 {
 			return fmt.Errorf("не удалось сохранить альбом: Telegram не скопировал ни одного сообщения")
@@ -40,7 +42,7 @@ func SaveToPM(bot *gotgbot.Bot, context *ext.Context) error {
 	} else {
 		msg, err = Bot.CopyMessage(context.EffectiveSender.User.Id, context.EffectiveChat.Id, context.EffectiveMessage.ReplyToMessage.MessageId, nil)
 		if err != nil {
-			return err
+			return saveToPMCopyError(bot, context, err)
 		}
 	}
 	if _, err := Bot.SendMessage(context.EffectiveSender.User.Id, link, &gotgbot.SendMessageOpts{ParseMode: gotgbot.ParseModeHTML, ReplyParameters: &gotgbot.ReplyParameters{MessageId: msg.MessageId, AllowSendingWithoutReply: true}}); err != nil {
@@ -53,4 +55,24 @@ func SaveToPM(bot *gotgbot.Bot, context *ext.Context) error {
 		return nil
 	}
 	return Remove(bot, context)
+}
+
+// Explain unavailable private chats in the originating chat, where the user can
+// still receive a recipient-specific reply without having started the bot.
+func saveToPMCopyError(bot *gotgbot.Bot, ctx *ext.Context, err error) error {
+	var apiErr *gotgbot.TelegramError
+	if !errors.As(err, &apiErr) {
+		return err
+	}
+	description := strings.ToLower(apiErr.Description)
+	unavailable := apiErr.Code == 403 && (strings.Contains(description, "bot can't initiate conversation with a user") || strings.Contains(description, "bot was blocked by the user")) ||
+		apiErr.Code == 400 && strings.Contains(description, "chat not found")
+	if !unavailable {
+		return err
+	}
+	name := "ЗавтраБота"
+	if bot.Username != "" {
+		name = `<a href="https://t.me/` + html.EscapeString(bot.Username) + `">ЗавтраБота</a>`
+	}
+	return sendZBHelp(bot, ctx, "Котик, запусти "+name+" в личке и нажми там /start 🐾\nЕсли бот заблокирован — сначала разблокируй его. Потом повтори команду сохранения.")
 }
