@@ -13,6 +13,9 @@ func Khaleesi(bot *gotgbot.Bot, context *ext.Context) error {
 	if context.Message.ReplyToMessage == nil {
 		return Reply("Пример использования:\n/khaleesi в ответ на сообщение.", *context)
 	}
+	if isCurrentBotMessage(bot, context.Message.ReplyToMessage) {
+		return sendSelfReplyNotice(bot, context)
+	}
 	dict := [][]string{
 		{"стра", "стля"},
 		{"нали", "наьи"},

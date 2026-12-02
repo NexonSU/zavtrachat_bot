@@ -92,6 +92,9 @@ func quoteWithLookup(bot *gotgbot.Bot, ctx *ext.Context, lookup quoteLookup) (er
 	if ctx == nil || ctx.Update == nil || ctx.Message == nil || ctx.EffectiveUser == nil || ctx.EffectiveChat == nil {
 		return nil
 	}
+	if isCurrentBotMessage(bot, ctx.Message.ReplyToMessage) {
+		return sendSelfReplyNotice(bot, ctx)
+	}
 	admin := canUseQuote(bot, ctx.EffectiveUser.Id)
 	if ctx.Message.ReplyToMessage == nil {
 		return sendZBHelp(bot, ctx, "Отправь <code>/quote</code> в ответ на сообщение. Можно выделить часть текста через «Цитировать» в Telegram — в карточку попадёт только этот фрагмент.")
