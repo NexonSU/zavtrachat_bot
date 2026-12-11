@@ -4,6 +4,7 @@ package main
 // the ban check, the stat counters, and the message removal helpers.
 
 import (
+	"bytes"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -252,9 +253,8 @@ var nishevInside = regexp.MustCompile(`(?i)нишев`)
 
 var nishevReplies replyBudget
 
-// replyNishev answers every message that mentions a word containing "нишев"
-// with that word where "нишев" is replaced by "хуишев", quoting the original
-// word. The same three-replies-per-hour limit as the shchupat trigger.
+// replyNishev sends an animal card with the transformed word, quoting the
+// original word. It has its own three-replies-per-hour limit.
 func replyNishev(bot *gotgbot.Bot, msg *gotgbot.Message) {
 	if msg.Chat.Id != Config.Chat || (msg.Chat.Type != "group" && msg.Chat.Type != "supergroup") || msg.From.IsBot || msg.EphemeralMessageId != 0 {
 		return
@@ -268,11 +268,22 @@ func replyNishev(bot *gotgbot.Bot, msg *gotgbot.Message) {
 		return
 	}
 	word := text[match[2]:match[3]]
-	_, err := bot.SendMessage(msg.Chat.Id, replaceNishev(word), &gotgbot.SendMessageOpts{
-		ParseMode:       gotgbot.ParseModeHTML,
-		MessageThreadId: msg.MessageThreadId,
-		ReplyParameters: wordQuoteParameters(msg, text, word, match[2]),
-	})
+	replacement := replaceNishev(word)
+	reply := wordQuoteParameters(msg, text, word, match[2])
+	card, err := renderRandomNishevCard(replacement)
+	if err != nil {
+		slog.Warn("could not render nishev card", "error", err, "chat_id", msg.Chat.Id, "message_id", msg.MessageId)
+		_, err = bot.SendMessage(msg.Chat.Id, replacement, &gotgbot.SendMessageOpts{
+			ParseMode:       gotgbot.ParseModeHTML,
+			MessageThreadId: msg.MessageThreadId,
+			ReplyParameters: reply,
+		})
+	} else {
+		_, err = bot.SendPhoto(msg.Chat.Id, gotgbot.InputFileByReader("nishev.jpg", bytes.NewReader(card)), &gotgbot.SendPhotoOpts{
+			MessageThreadId: msg.MessageThreadId,
+			ReplyParameters: reply,
+		})
+	}
 	if err != nil {
 		slog.Warn("could not send nishev reply", "chat_id", msg.Chat.Id, "message_id", msg.MessageId)
 	}
