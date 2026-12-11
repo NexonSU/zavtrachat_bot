@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf16"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -80,6 +81,7 @@ func OnText(bot *gotgbot.Bot, context *ext.Context) error {
 
 	go CheckUserBan(bot, context)
 	replyWithShchupatGIF(bot, context.Message)
+	replyNishev(bot, context.Message)
 
 	//User update
 	if err := saveUser(&DB, *context.Message.From); err != nil {
@@ -164,12 +166,13 @@ const shchupatGIF = "CgACAgIAAx0EReJGYgABQWStaugypHVPB10OnVZd4Q_L0nXqqpcAAgwRAAK
 
 var shchupatWord = regexp.MustCompile(`(?i)(?:^|[^\pL\pM\pN_])((?:по|о|на|про|при|под|вы|за|пере|до|от)?щуп(?:ать|ал[аио]?|а(?:ю|ешь|ет|ем|ете|ют)|ай(?:те)?|ая|ав(?:ши|ш(?:ий|ая|ее|ие))?)(?:ся|сь)?)(?:$|[^\pL\pM\pN_])`)
 
-type shchupatBudget struct {
+// replyBudget limits a word trigger to three replies per rolling hour.
+type replyBudget struct {
 	mu   sync.Mutex
 	last [3]time.Time
 }
 
-func (b *shchupatBudget) take(now time.Time) bool {
+func (b *replyBudget) take(now time.Time) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
@@ -181,7 +184,7 @@ func (b *shchupatBudget) take(now time.Time) bool {
 	return true
 }
 
-var shchupatReplies shchupatBudget
+var shchupatReplies replyBudget
 
 func replyWithShchupatGIF(bot *gotgbot.Bot, msg *gotgbot.Message) {
 	if msg.Chat.Id != Config.Chat || (msg.Chat.Type != "group" && msg.Chat.Type != "supergroup") || msg.From.IsBot || msg.EphemeralMessageId != 0 {
@@ -201,26 +204,7 @@ func replyWithShchupatGIF(bot *gotgbot.Bot, msg *gotgbot.Message) {
 	}
 
 	word := text[match[2]:match[3]]
-	position := int64(len(utf16.Encode([]rune(text[:match[2]]))))
-	reply := &gotgbot.ReplyParameters{
-		MessageId:     msg.MessageId,
-		Quote:         word,
-		QuotePosition: position,
-	}
-	// The matched word contains only Cyrillic letters, each one UTF-16 code unit.
-	end := position + int64(len([]rune(word)))
-	for _, entity := range msg.GetEntities() {
-		switch entity.Type {
-		case "bold", "italic", "underline", "strikethrough", "spoiler", "custom_emoji", "date_time":
-			start := max(position, entity.Offset)
-			stop := min(end, entity.Offset+entity.Length)
-			if start < stop {
-				entity.Offset = start - position
-				entity.Length = stop - start
-				reply.QuoteEntities = append(reply.QuoteEntities, entity)
-			}
-		}
-	}
+	reply := wordQuoteParameters(msg, text, word, match[2])
 
 	_, err := bot.SendAnimation(msg.Chat.Id, gotgbot.InputFileByID(shchupatGIF), &gotgbot.SendAnimationOpts{
 		MessageThreadId: msg.MessageThreadId,
@@ -229,4 +213,99 @@ func replyWithShchupatGIF(bot *gotgbot.Bot, msg *gotgbot.Message) {
 	if err != nil {
 		slog.Warn("could not send shchupat GIF", "chat_id", msg.Chat.Id, "message_id", msg.MessageId)
 	}
+}
+
+// wordQuoteParameters builds a reply that quotes word = text[start:] of the
+// message text, clipping the message's formatting entities to the quoted range.
+func wordQuoteParameters(msg *gotgbot.Message, text, word string, start int) *gotgbot.ReplyParameters {
+	position := int64(len(utf16.Encode([]rune(text[:start]))))
+	reply := &gotgbot.ReplyParameters{
+		MessageId:     msg.MessageId,
+		Quote:         word,
+		QuotePosition: position,
+	}
+	// The matched word contains only letters, marks and digits, each of them
+	// a single BMP rune, so one UTF-16 code unit each.
+	end := position + int64(len([]rune(word)))
+	for _, entity := range msg.GetEntities() {
+		switch entity.Type {
+		case "bold", "italic", "underline", "strikethrough", "spoiler", "custom_emoji", "date_time":
+			entityStart := max(position, entity.Offset)
+			entityStop := min(end, entity.Offset+entity.Length)
+			if entityStart < entityStop {
+				entity.Offset = entityStart - position
+				entity.Length = entityStop - entityStart
+				reply.QuoteEntities = append(reply.QuoteEntities, entity)
+			}
+		}
+	}
+	return reply
+}
+
+// nishevWord matches a whole word that contains "нишев" in any case, like
+// "нишевость", "НИШЕВ" or "аннишевость". Word characters are letters, marks
+// and digits, the same set the boundary checks treat as word-internal.
+var nishevWord = regexp.MustCompile(`(?i)(?:^|[^\pL\pM\pN_])([\p{L}\p{M}\p{N}]*нишев[\p{L}\p{M}\p{N}]*)(?:$|[^\pL\pM\pN_])`)
+
+// nishevInside finds the "нишев" root inside a matched word, in any case.
+var nishevInside = regexp.MustCompile(`(?i)нишев`)
+
+var nishevReplies replyBudget
+
+// replyNishev answers every message that mentions a word containing "нишев"
+// with that word where "нишев" is replaced by "хуишев", quoting the original
+// word. The same three-replies-per-hour limit as the shchupat trigger.
+func replyNishev(bot *gotgbot.Bot, msg *gotgbot.Message) {
+	if msg.Chat.Id != Config.Chat || (msg.Chat.Type != "group" && msg.Chat.Type != "supergroup") || msg.From.IsBot || msg.EphemeralMessageId != 0 {
+		return
+	}
+	text := msg.GetText()
+	match := nishevWord.FindStringSubmatchIndex(text)
+	if match == nil {
+		return
+	}
+	if !nishevReplies.take(time.Now()) {
+		return
+	}
+	word := text[match[2]:match[3]]
+	_, err := bot.SendMessage(msg.Chat.Id, replaceNishev(word), &gotgbot.SendMessageOpts{
+		ParseMode:       gotgbot.ParseModeHTML,
+		MessageThreadId: msg.MessageThreadId,
+		ReplyParameters: wordQuoteParameters(msg, text, word, match[2]),
+	})
+	if err != nil {
+		slog.Warn("could not send nishev reply", "chat_id", msg.Chat.Id, "message_id", msg.MessageId)
+	}
+}
+
+// huishevVariant returns "хуишев" spelled with the case pattern of src, the
+// matched "нишев" substring: all caps stays all caps, a leading capital gives
+// "Хуишев", everything else is lowercase.
+func huishevVariant(src string) string {
+	srcRunes := []rune(src)
+	allUpper := true
+	for _, r := range srcRunes {
+		if !unicode.IsUpper(r) {
+			allUpper = false
+			break
+		}
+	}
+	switch {
+	case allUpper:
+		return "ХУИШЕВ"
+	case unicode.IsUpper(srcRunes[0]):
+		return "Хуишев"
+	default:
+		return "хуишев"
+	}
+}
+
+// replaceNishev swaps the first "нишев" inside word for a case-matched
+// "хуишев": "нишевость" becomes "хуишевость", "НИШЕВ" becomes "ХУИШЕВ".
+func replaceNishev(word string) string {
+	loc := nishevInside.FindStringIndex(word)
+	if loc == nil {
+		return word
+	}
+	return word[:loc[0]] + huishevVariant(word[loc[0]:loc[1]]) + word[loc[1]:]
 }
