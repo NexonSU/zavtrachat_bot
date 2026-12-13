@@ -2,6 +2,7 @@ package main
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -10,6 +11,8 @@ import (
 )
 
 const quoteRejectedText = "Хехе, попа, а не цитата, выбери другое."
+
+const quotePhraseWindow = 32
 
 // Token-window matching accepts spacing/punctuation, ё/е, repeated letters and
 // common Russian spellings, without matching a substring inside another word.
@@ -32,23 +35,38 @@ func quoteForbidden(text string) bool {
 			return true
 		}
 	}
-	for start := range words {
-		var compact strings.Builder
-		for end := start; end < len(words) && end < start+16; end++ {
-			compact.WriteString(strings.ReplaceAll(strings.ToLower(words[end]), "ё", "е"))
-			var normalized strings.Builder
-			var previous rune
-			for _, r := range compact.String() {
-				if r != previous {
-					normalized.WriteRune(r)
+	var normalized []rune
+	var starts, ends []int
+	for _, word := range words {
+		first := true
+		for _, r := range strings.ReplaceAll(strings.ToLower(word), "ё", "е") {
+			repeated := len(normalized) > 0 && normalized[len(normalized)-1] == r
+			if first {
+				start := len(normalized)
+				if repeated {
+					start--
 				}
-				previous = r
+				if len(starts) == 0 || starts[len(starts)-1] != start {
+					starts = append(starts, start)
+				}
+				first = false
 			}
-			if rejectedQuotePhrase.MatchString(normalized.String()) {
-				return true
+			if !repeated {
+				normalized = append(normalized, r)
 			}
-			if compact.Len() > 160 {
+		}
+		if len(ends) == 0 || ends[len(ends)-1] != len(normalized) {
+			ends = append(ends, len(normalized))
+		}
+	}
+	for _, start := range starts {
+		next, _ := slices.BinarySearch(ends, start+1)
+		for _, end := range ends[next:] {
+			if end-start > quotePhraseWindow {
 				break
+			}
+			if rejectedQuotePhrase.MatchString(string(normalized[start:end])) {
+				return true
 			}
 		}
 	}
