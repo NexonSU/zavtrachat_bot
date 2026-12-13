@@ -426,8 +426,8 @@ Most tests use local stand-ins and SQLite. `TestStatsPostgresConcurrent` additio
 concurrent dictionary creation and message, word and mute-time counters against real PostgreSQL:
 32 concurrent workers, each updating every counter 20 times. CI provides a separate service
 container; locally this test runs when `ZAVTRA_TEST_POSTGRES_DSN` points to a test database.
-It creates a random isolated schema and drops it afterwards. Migrations, mute history and concurrent
-game commands also run on PostgreSQL; other scenarios use SQLite.
+It creates a random isolated schema and drops it afterwards. Migrations, mute history, concurrent
+game commands and the Pidor of the Day leaderboards also run on PostgreSQL; other scenarios use SQLite.
 
 `TestMessageStatsQueryCount` counts SQL statements in the message handler. With a warm dictionary,
 10 distinct words require 1 statement instead of 15, and 10 repetitions of one word require

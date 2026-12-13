@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -202,6 +203,38 @@ func TestPostgresConcurrentGameCommands(t *testing.T) {
 		t.Fatalf("parallel PostgreSQL warning threshold: %+v", warn)
 	}
 
+}
+
+func TestPostgresPidorLeaderboards(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	dsn := isolatedPostgresDSN(t)
+	db, err := DataBaseInit(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closeTestDB(t, &db)
+	DB = db
+	year := time.Now().Year()
+	if err := DB.Create(&PidorList{Id: 777, Username: "target", FirstName: "Цель"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for day := 1; day <= 3; day++ {
+		if err := DB.Create(&PidorStats{UserID: 777, Date: time.Date(year, 1, day, 12, 0, 0, 0, time.Local)}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		command string
+		handler func(*gotgbot.Bot, *ext.Context) error
+	}{{"/pidorstats", Pidorstats}, {"/pidorall", Pidorall}} {
+		client.Calls = nil
+		if err := c.handler(bot, testContext(bot, c.command, testUser(42))); err != nil {
+			t.Fatalf("%s: %v", c.command, err)
+		}
+		if texts := client.sentTexts(); len(texts) != 1 || !strings.Contains(texts[0], "1. target - 3 раза") {
+			t.Errorf("%s sent %q, want target - 3", c.command, texts)
+		}
+	}
 }
 
 func TestFullPostgresFreshSchema(t *testing.T) {
