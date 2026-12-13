@@ -399,6 +399,42 @@ func TestMp3LocalSource(t *testing.T) {
 	}
 }
 
+func TestMediaDownloadUsesConfiguredProxy(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		fixture string
+		file    string
+		handler func(*gotgbot.Bot, *ext.Context) error
+	}{
+		{"mp3", "audio", "/audio.m4a", Mp3},
+		{"download", "video", "/master.m3u8", Download},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			bot, client := setupTestEnv(t)
+			source := ytdlpFixtureServer(t, c.fixture) + c.file
+			var proxied atomic.Int32
+			proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				proxied.Add(1)
+				http.Error(w, "proxy refused", http.StatusBadGateway)
+			}))
+			t.Cleanup(proxy.Close)
+			t.Setenv("NO_PROXY", "")
+			t.Setenv("no_proxy", "")
+			Config.Proxy = proxy.URL
+			msg := testMessage("/"+c.name+" "+source, testUser(42))
+			msg.Chat.Id, msg.MessageId = int64(-2000-os.Getpid()), 102
+			msg.Entities = []gotgbot.MessageEntity{{Type: "url", Offset: int64(len(c.name) + 2), Length: int64(len(source)), Url: source}}
+			err := c.handler(bot, ext.NewContext(bot, &gotgbot.Update{UpdateId: 1, Message: msg}, nil))
+			if proxied.Load() == 0 {
+				t.Fatalf("%s did not go through the configured proxy (err = %v)", c.name, err)
+			}
+			if err == nil || len(client.callsFor("sendAudio"))+len(client.callsFor("sendVideo")) != 0 {
+				t.Fatalf("%s ignored the refusing proxy: err = %v", c.name, err)
+			}
+		})
+	}
+}
+
 // TestFFmpegRemoteMedia covers the branch of FFmpegConvert that every real
 // conversion takes: the Bot API answers with a file_path the process does not
 // have, so the file is downloaded from the configured Bot API file server

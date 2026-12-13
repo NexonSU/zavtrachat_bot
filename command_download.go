@@ -75,10 +75,6 @@ func Download(bot *gotgbot.Bot, context *ext.Context) error {
 		Output(filePath).
 		MaxFileSize("512M")
 
-	if Config.Proxy != "" {
-		ytdlpDownload.Proxy(Config.Proxy)
-	}
-
 	extInfos, err := runMediaDownload(jobCtx, ytdlpDownload, link)
 	if err != nil {
 		return err

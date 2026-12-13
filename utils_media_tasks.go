@@ -117,6 +117,9 @@ func runMediaFFmpeg(ctx context.Context, stream *ffmpeg.Stream) error {
 // Use the builder's arguments but own the process lifecycle: cancelling the
 // downloader must also terminate child FFmpeg processes, not just yt-dlp.
 func runMediaDownload(ctx context.Context, builder *ytdlp.Command, link string) ([]*ytdlp.ExtractedInfo, error) {
+	if Config != nil && Config.Proxy != "" {
+		builder.Proxy(Config.Proxy)
+	}
 	if err := builder.GetFlagConfig().Validate(); err != nil {
 		return nil, err
 	}
