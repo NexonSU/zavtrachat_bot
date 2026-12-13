@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -111,5 +113,38 @@ func TestCountRune(t *testing.T) {
 		if got := countRune(c.s, c.r); got != c.want {
 			t.Errorf("countRune(%q, %q) = %v, want %v", c.s, c.r, got, c.want)
 		}
+	}
+}
+
+func TestHTTPClientLeavesNoIdleConnection(t *testing.T) {
+	oldProxy := HTTPClientProxy
+	t.Cleanup(func() { HTTPClientProxy = oldProxy })
+	HTTPClientProxy = nil
+
+	closed := make(chan struct{}, 4)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "ok")
+	}))
+	server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateClosed {
+			closed <- struct{}{}
+		}
+	}
+	server.Start()
+	t.Cleanup(server.Close)
+
+	resp, err := httpClient().Get(server.URL)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	if _, err := io.Copy(io.Discard, resp.Body); err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	resp.Body.Close()
+
+	select {
+	case <-closed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the connection of a finished request stayed open")
 	}
 }

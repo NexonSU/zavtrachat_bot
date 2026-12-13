@@ -23,6 +23,7 @@ func httpClient() *http.Client {
 		Transport: &http.Transport{
 			Proxy:               HTTPClientProxy,
 			TLSHandshakeTimeout: HTTPTimeout,
+			DisableKeepAlives:   true,
 		},
 	}
 }
