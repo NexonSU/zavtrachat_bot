@@ -152,6 +152,20 @@ func TestNishevCardWallpapers(t *testing.T) {
 	}
 }
 
+func TestWordQuoteEntitiesSupplementaryPlane(t *testing.T) {
+	text := "Я 𝟙нишев видел."
+	msg := &gotgbot.Message{MessageId: 7, Caption: text, CaptionEntities: []gotgbot.MessageEntity{{Type: "bold", Offset: 0, Length: 9}}}
+	match := nishevWord.FindStringSubmatchIndex(text)
+	if match == nil || text[match[2]:match[3]] != "𝟙нишев" {
+		t.Fatalf("match = %v", match)
+	}
+	reply := wordQuoteParameters(msg, text, text[match[2]:match[3]], match[2])
+	want := []gotgbot.MessageEntity{{Type: "bold", Offset: 0, Length: 7}}
+	if reply.QuotePosition != 2 || !slices.Equal(reply.QuoteEntities, want) {
+		t.Fatalf("position %d, entities %v, want 2 and %v", reply.QuotePosition, reply.QuoteEntities, want)
+	}
+}
+
 func TestNishevReplyBudget(t *testing.T) {
 	bot, client := setupTestEnv(t)
 	oldBudget := nishevReplies.last

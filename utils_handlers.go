@@ -245,9 +245,7 @@ func wordQuoteParameters(msg *gotgbot.Message, text, word string, start int) *go
 		Quote:         word,
 		QuotePosition: position,
 	}
-	// The matched word contains only letters, marks and digits, each of them
-	// a single BMP rune, so one UTF-16 code unit each.
-	end := position + int64(len([]rune(word)))
+	end := position + int64(betTextUnits(word))
 	for _, entity := range msg.GetEntities() {
 		switch entity.Type {
 		case "bold", "italic", "underline", "strikethrough", "spoiler", "custom_emoji", "date_time":
