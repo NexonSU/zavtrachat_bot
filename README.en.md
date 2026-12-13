@@ -270,6 +270,10 @@ other parts of the bot are unchanged. The server owner can read these events usi
 - **`channel`** — forwards channel posts into the chat; with `stream_channel` set, duplicates them there.
 - **Inline mode** — `@botname <text>` returns the saved gets.
 - **Reactions** in the main chat.
+- **«Нишев»** — in the main chat, the bot quotes the first word containing «нишев»
+  and sends a card with the transformed word. The animal and one of the eight
+  `/quote` wallpapers are picked independently. This trigger allows three replies
+  per rolling hour.
 - **Global middleware** — debug log of every update + anti-spam: more than `ZAVTRA_ANTISPAM_COUNT` messages
   within `ZAVTRA_ANTISPAM_WINDOW` seconds → an ephemeral warning for `ZAVTRA_SYSADMIN` in the main chat.
 

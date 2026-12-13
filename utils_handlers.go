@@ -260,6 +260,10 @@ var nishevReplies replyBudget
 // replyNishev sends an animal card with the transformed word, quoting the
 // original word. It has its own three-replies-per-hour limit.
 func replyNishev(bot *gotgbot.Bot, msg *gotgbot.Message) {
+	replyNishevWithRenderer(bot, msg, renderRandomNishevCard)
+}
+
+func replyNishevWithRenderer(bot *gotgbot.Bot, msg *gotgbot.Message, render func(string) ([]byte, error)) {
 	if msg.Chat.Id != Config.Chat || (msg.Chat.Type != "group" && msg.Chat.Type != "supergroup") || msg.From.IsBot || msg.EphemeralMessageId != 0 {
 		return
 	}
@@ -274,7 +278,7 @@ func replyNishev(bot *gotgbot.Bot, msg *gotgbot.Message) {
 	word := text[match[2]:match[3]]
 	replacement := replaceNishev(word)
 	reply := wordQuoteParameters(msg, text, word, match[2])
-	card, err := renderRandomNishevCard(replacement)
+	card, err := render(replacement)
 	if err != nil {
 		slog.Warn("could not render nishev card", "error", err, "chat_id", msg.Chat.Id, "message_id", msg.MessageId)
 		_, err = bot.SendMessage(msg.Chat.Id, replacement, &gotgbot.SendMessageOpts{
