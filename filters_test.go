@@ -948,3 +948,27 @@ func TestBotInitTokenFailure(t *testing.T) {
 		t.Errorf("BotInit (bad token): Bot = %v, want the globals untouched", Bot)
 	}
 }
+
+func TestBotInitMalformedAPIURLHidesToken(t *testing.T) {
+	setupTestEnv(t)
+
+	oldBot, oldDispatcher, oldUpdater, oldConfig := Bot, BotDispatcher, BotUpdater, Config
+	t.Cleanup(func() {
+		Bot, BotDispatcher, BotUpdater, Config = oldBot, oldDispatcher, oldUpdater, oldConfig
+	})
+
+	Config.BotApiUrl = "http://localhost:bad"
+	Config.Token = "123:abc"
+	Bot, BotDispatcher, BotUpdater = nil, nil, nil
+
+	err := BotInit()
+	if err == nil {
+		t.Fatal("BotInit (malformed API URL): err = nil, want the request error")
+	}
+	if strings.Contains(err.Error(), "123:abc") {
+		t.Errorf("BotInit (malformed API URL): err = %q, want the token redacted", err)
+	}
+	if !strings.Contains(err.Error(), "TOKEN") {
+		t.Errorf("BotInit (malformed API URL): err = %q, want the request URL with the token placeholder", err)
+	}
+}

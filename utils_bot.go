@@ -43,7 +43,12 @@ func newBotDispatcher() *ext.Dispatcher {
 	return dispatcher
 }
 
-func BotInit() error {
+func BotInit() (err error) {
+	defer func() {
+		if err != nil {
+			err = errors.New(redactToken(err.Error()))
+		}
+	}()
 	// In gotgbot rc.36 BotOpts.RequestOpts only applies to the initial GetMe.
 	// To make ALL API calls use the custom API URL, it must be set as the
 	// DefaultRequestOpts on the bot client.
