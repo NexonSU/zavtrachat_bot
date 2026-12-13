@@ -132,12 +132,14 @@ func buildInfo() string {
 	return fmt.Sprintf("rev %v (%v, %v), %v", revision, modified, date, info)
 }
 
-// dsnPassword matches the password of a keyword style DSN ("host=x password=y").
-var dsnPassword = regexp.MustCompile(`(?i)(\bpassword\s*=\s*)[^;\s]*`)
+// dsnPassword matches the password of a keyword style DSN ("host=x password=y"),
+// quoted ('two words') or with backslash escapes, as libpq reads it.
+var dsnPassword = regexp.MustCompile(`(?i)(\b(?:ssl)?password\s*=\s*)(?:'(?:[^'\\]|\\.)*'?|(?:[^\s\\]|\\.?)*)`)
 
 // redactDSN drops the password from a DSN: the user name of a URL DSN
-// ("postgres://user:secret@host/db") is kept, the keyword form gets
-// "password=***". A local path (sqlite) has no credentials to drop.
+// ("postgres://user:secret@host/db") is kept and a password query parameter
+// becomes "password=***", the keyword form gets "password=***". A local path
+// (sqlite) has no credentials to drop.
 func redactDSN(dsn string) string {
 	if dsn == "" {
 		return "-"
@@ -146,6 +148,15 @@ func redactDSN(dsn string) string {
 		if u.User != nil {
 			u.User = url.User(u.User.Username())
 		}
+		params := strings.Split(u.RawQuery, "&")
+		for i, param := range params {
+			key, _, _ := strings.Cut(param, "=")
+			name, err := url.QueryUnescape(key)
+			if err != nil || strings.EqualFold(name, "password") || strings.EqualFold(name, "sslpassword") {
+				params[i] = key + "=***"
+			}
+		}
+		u.RawQuery = strings.Join(params, "&")
 		return u.String()
 	}
 	return dsnPassword.ReplaceAllString(dsn, "${1}***")

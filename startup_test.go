@@ -107,6 +107,13 @@ func TestRedactDSN(t *testing.T) {
 	for _, c := range []struct{ in, want string }{
 		{"postgres://zavtra:secret@db.example:5432/zavtra?sslmode=disable", "postgres://zavtra@db.example:5432/zavtra?sslmode=disable"},
 		{"host=localhost user=zavtra password=secret dbname=zavtra port=5432", "host=localhost user=zavtra password=*** dbname=zavtra port=5432"},
+		{"postgres://zavtra@db.example/zavtra?password=secret&sslmode=disable", "postgres://zavtra@db.example/zavtra?password=***&sslmode=disable"},
+		{"postgres://db.example/zavtra?sslmode=disable&PassWord=secret&sslpassword=keysecret", "postgres://db.example/zavtra?sslmode=disable&PassWord=***&sslpassword=***"},
+		{"host=localhost password='two words' dbname=zavtra", "host=localhost password=*** dbname=zavtra"},
+		{`host=localhost password='it\'s secret' dbname=zavtra`, "host=localhost password=*** dbname=zavtra"},
+		{`host=localhost password=two\ words dbname=zavtra`, "host=localhost password=*** dbname=zavtra"},
+		{"host=localhost password = 'unterminated secret", "host=localhost password = ***"},
+		{"host=localhost sslpassword=keysecret password=a;b dbname=zavtra", "host=localhost sslpassword=*** password=*** dbname=zavtra"},
 		{"file:/var/lib/zavtra/zavtra.db?mode=rwc", "file:/var/lib/zavtra/zavtra.db?mode=rwc"},
 		{"", "-"},
 	} {
