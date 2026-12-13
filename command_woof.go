@@ -71,6 +71,9 @@ func woofWithAPI(bot *gotgbot.Bot, ctx *ext.Context, api *tg.Client, protoCtx co
 			if !check {
 				continue
 			}
+			if !protoDocumentSendable(docFile) {
+				continue
+			}
 			filename := protoDocumentFilename(docFile)
 			buf := bytes.Buffer{}
 			if err := protoDownload(protoCtx, func(callCtx context.Context) error {

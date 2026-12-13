@@ -76,7 +76,7 @@ func memeWithAPI(bot *gotgbot.Bot, ctx *ext.Context, api *tg.Client, protoCtx co
 				continue
 			}
 			filename := protoDocumentFilename(docFile)
-			if docFile.MimeType == "video/quicktime" {
+			if docFile.MimeType == "video/quicktime" || !protoDocumentSendable(docFile) {
 				continue
 			}
 			buf := bytes.Buffer{}

@@ -50,3 +50,7 @@ func protoDocumentFilename(doc *tg.Document) string {
 	}
 	return strings.ReplaceAll(doc.MimeType, "/", ".")
 }
+
+func protoDocumentSendable(doc *tg.Document) bool {
+	return strings.Contains(doc.MimeType, "video") || strings.Contains(doc.MimeType, "image")
+}
