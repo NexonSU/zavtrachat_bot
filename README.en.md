@@ -339,9 +339,9 @@ The image has `WORKDIR /`, `ENTRYPOINT /goapp` and ffmpeg installed; configurati
 [`deploy.yml`](.github/workflows/deploy.yml) lists the paths that trigger tests on
 pull requests and pushes to `master`. The tests run on `ubuntu-latest` with
 PostgreSQL 18. The [CI script](.github/scripts/test.py) runs three Go processes
-in parallel with race detection and combines their coverage reports. Two processes
-test quotes and other cards. The third runs everything else, including PostgreSQL
-and media tests.
+in parallel with race detection and combines their coverage reports. The first
+process tests quotes, the second tests birthdays and «нишев» cards, and the third
+runs the remaining tests. Each PostgreSQL test uses its own schema.
 
 Different commits can run tests concurrently. After tests pass on `master`, a
 self-hosted runner builds `telegram-go-chatbot` one deployment at a time. Before
