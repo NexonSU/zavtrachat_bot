@@ -122,7 +122,7 @@ func TestHTTPClientLeavesNoIdleConnection(t *testing.T) {
 	HTTPClientProxy = nil
 
 	closed := make(chan struct{}, 4)
-	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, "ok")
 	}))
 	server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
@@ -133,7 +133,11 @@ func TestHTTPClientLeavesNoIdleConnection(t *testing.T) {
 	server.Start()
 	t.Cleanup(server.Close)
 
-	resp, err := httpClient().Get(server.URL)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL, nil)
+	if err != nil {
+		t.Fatalf("build request: %v", err)
+	}
+	resp, err := httpClient().Do(req)
 	if err != nil {
 		t.Fatalf("request: %v", err)
 	}

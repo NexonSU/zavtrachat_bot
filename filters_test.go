@@ -775,7 +775,9 @@ func TestBotInitHandlesFirstPolledUpdate(t *testing.T) {
 	})
 	t.Cleanup(func() {
 		if BotUpdater != nil {
-			BotUpdater.Stop()
+			if err := BotUpdater.Stop(); err != nil {
+				t.Log(err)
+			}
 		}
 		time.Sleep(300 * time.Millisecond)
 	})
