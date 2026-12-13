@@ -117,14 +117,7 @@ func Download(bot *gotgbot.Bot, context *ext.Context) error {
 	title := ""
 	if extInfo.Title != nil {
 		title = html.EscapeString(*extInfo.Title)
-		caption += html.EscapeString(*extInfo.Title)
-		if extInfo.Description != nil {
-			caption += "\n<blockquote expandable>" + html.EscapeString(*extInfo.Description)
-			if len([]rune(caption)) > 1000 {
-				caption = string([]rune(caption)[:1000]) + "..."
-			}
-			caption += "</blockquote>"
-		}
+		caption = downloadCaption(*extInfo.Title, extInfo.Description)
 	}
 	if title == "" {
 		title = f.Name()
@@ -136,4 +129,19 @@ func Download(bot *gotgbot.Bot, context *ext.Context) error {
 	f.Close()
 	os.Remove(filePath)
 	return err
+}
+
+func downloadCaption(title string, description *string) string {
+	if runes := []rune(title); len(runes) > 1000 {
+		title = string(runes[:1000]) + "..."
+	}
+	if description == nil {
+		return html.EscapeString(title)
+	}
+	budget := max(0, 1000-len([]rune(title))-1)
+	text, suffix := []rune(*description), ""
+	if len(text) > budget {
+		text, suffix = text[:budget], "..."
+	}
+	return html.EscapeString(title) + "\n<blockquote expandable>" + html.EscapeString(string(text)) + suffix + "</blockquote>"
 }
