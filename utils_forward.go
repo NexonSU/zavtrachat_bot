@@ -4,16 +4,26 @@ import (
 	"log"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 )
 
-var cache = &AlbumCache{
-	timers: make(map[string]*time.Timer),
-	groups: make(map[string][]int64),
+type channelAlbum struct {
+	ids        []int64
+	stream     bool
+	generation uint64
+	timer      *time.Timer
 }
+
+type channelAlbumCache struct {
+	mu     sync.Mutex
+	albums map[string]*channelAlbum
+}
+
+var cache = &channelAlbumCache{albums: make(map[string]*channelAlbum)}
 
 // Forward channel post to chat
 func ForwardChannelPost(bot *gotgbot.Bot, context *ext.Context) error {
@@ -22,50 +32,64 @@ func ForwardChannelPost(bot *gotgbot.Bot, context *ext.Context) error {
 	}
 
 	if context.EffectiveMessage.MediaGroupId == "" {
-		return forwardMessages(context.EffectiveChat.Id, Config.Chat, []int64{context.EffectiveMessage.MessageId}, context)
+		return forwardMessages(context.EffectiveChat.Id, Config.Chat, []int64{context.EffectiveMessage.MessageId}, streamPost(context.EffectiveMessage))
 	}
 
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
-
-	groupID := context.EffectiveMessage.MediaGroupId
-	cache.groups[groupID] = append(cache.groups[groupID], context.EffectiveMessage.MessageId)
-
-	if timer, exists := cache.timers[groupID]; exists {
-		timer.Stop()
-	}
-
-	cache.timers[groupID] = time.AfterFunc(500*time.Millisecond, func() {
-		cache.mu.Lock()
-		msgIds := cache.groups[groupID]
-		delete(cache.groups, groupID)
-		delete(cache.timers, groupID)
-		cache.mu.Unlock()
-		err := forwardMessages(context.EffectiveChat.Id, Config.Chat, msgIds, context)
-		if err != nil {
-			log.Printf("Failed to forward album %s: %v", groupID, err)
-		}
-	})
-
+	cache.queue(context.EffectiveChat.Id, context.EffectiveMessage)
 	return nil
 }
 
-func forwardMessages(from int64, to int64, messageIds []int64, context *ext.Context) error {
+func (c *channelAlbumCache) queue(from int64, msg *gotgbot.Message) {
+	groupID := msg.MediaGroupId
+	album := c.albums[groupID]
+	if album == nil {
+		album = &channelAlbum{}
+		c.albums[groupID] = album
+	}
+	if !slices.Contains(album.ids, msg.MessageId) {
+		album.ids = append(album.ids, msg.MessageId)
+	}
+	album.stream = album.stream || streamPost(msg)
+	if album.timer != nil {
+		album.timer.Stop()
+	}
+	album.generation++
+	generation := album.generation
+	album.timer = time.AfterFunc(500*time.Millisecond, func() {
+		c.mu.Lock()
+		if c.albums[groupID] != album || album.generation != generation {
+			c.mu.Unlock()
+			return
+		}
+		delete(c.albums, groupID)
+		c.mu.Unlock()
+		if err := forwardMessages(from, Config.Chat, album.ids, album.stream); err != nil {
+			log.Printf("Failed to forward album %s: %v", groupID, err)
+		}
+	})
+}
+
+func streamPost(msg *gotgbot.Message) bool {
+	if strings.Contains(msg.GetText(), "zavtracast/live") {
+		return true
+	}
+	for _, entity := range slices.Concat(msg.CaptionEntities, msg.Entities) {
+		if (entity.Type == "url" || entity.Type == "text_link") && strings.Contains(entity.Url, "zavtracast/live") {
+			return true
+		}
+	}
+	return false
+}
+
+func forwardMessages(from int64, to int64, messageIds []int64, stream bool) error {
+	streamChannel := Config.StreamChannel
 	slices.Sort(messageIds)
 	_, err := Bot.ForwardMessages(to, from, messageIds, nil)
-	if Config.StreamChannel != 0 {
-		if strings.Contains(context.EffectiveMessage.GetText(), "zavtracast/live") {
-			_, err := Bot.ForwardMessages(Config.StreamChannel, from, messageIds, nil)
-			return err
-		}
-		for _, entity := range append(context.EffectiveMessage.CaptionEntities, context.EffectiveMessage.Entities...) {
-			if entity.Type == "url" || entity.Type == "text_link" {
-				if strings.Contains(entity.Url, "zavtracast/live") {
-					_, err := Bot.ForwardMessages(Config.StreamChannel, from, messageIds, nil)
-					return err
-				}
-			}
-		}
+	if streamChannel != 0 && stream {
+		_, err := Bot.ForwardMessages(streamChannel, from, messageIds, nil)
+		return err
 	}
 	return err
 }

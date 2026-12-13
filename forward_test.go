@@ -3,6 +3,7 @@ package main
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -12,6 +13,108 @@ import (
 func channelPostContext(bot *gotgbot.Bot, msg *gotgbot.Message) *ext.Context {
 	msg.Chat = gotgbot.Chat{Id: Config.Channel, Type: "channel"}
 	return ext.NewContext(bot, &gotgbot.Update{UpdateId: 1, ChannelPost: msg}, nil)
+}
+
+func stopChannelAlbums(t *testing.T) {
+	t.Helper()
+	t.Cleanup(func() {
+		cache.mu.Lock()
+		for groupID, album := range cache.albums {
+			album.timer.Stop()
+			delete(cache.albums, groupID)
+		}
+		cache.mu.Unlock()
+	})
+}
+
+func channelAlbumPost(text string, id int64, group string) *gotgbot.Message {
+	msg := testMessage(text, nil)
+	msg.MessageId = id
+	msg.MediaGroupId = group
+	return msg
+}
+
+func TestForwardChannelAlbumRouting(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		posts  []*gotgbot.Message
+		ids    []int64
+		stream bool
+	}{
+		{
+			name:   "live caption on the first item only",
+			posts:  []*gotgbot.Message{channelAlbumPost("zavtracast/live альбом", 301, "routing-first"), channelAlbumPost("", 302, "routing-first")},
+			ids:    []int64{301, 302},
+			stream: true,
+		},
+		{
+			name:   "redelivered item",
+			posts:  []*gotgbot.Message{channelAlbumPost("", 402, "routing-dup"), channelAlbumPost("", 401, "routing-dup"), channelAlbumPost("", 402, "routing-dup")},
+			ids:    []int64{401, 402},
+			stream: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bot, client := setupTestEnv(t)
+			Config.Channel = -400
+			Config.StreamChannel = -500
+			stopChannelAlbums(t)
+			for _, post := range tc.posts {
+				if err := ForwardChannelPost(bot, channelPostContext(bot, post)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want := 1
+			if tc.stream {
+				want = 2
+			}
+			waitForCalls(t, client, "forwardMessages", want)
+			time.Sleep(700 * time.Millisecond)
+			calls := client.callsFor("forwardMessages")
+			if len(calls) != want {
+				t.Fatalf("forwardMessages calls = %d, want %d", len(calls), want)
+			}
+			for i, call := range calls {
+				if ids, ok := call.Params["message_ids"].([]int64); !ok || !reflect.DeepEqual(ids, tc.ids) {
+					t.Errorf("call %d message_ids = %v, want %v", i, call.Params["message_ids"], tc.ids)
+				}
+			}
+			if tc.stream && calls[1].Params["chat_id"] != int64(Config.StreamChannel) {
+				t.Errorf("stream forward chat_id = %v, want %v", calls[1].Params["chat_id"], Config.StreamChannel)
+			}
+		})
+	}
+}
+
+func TestForwardChannelAlbumStaleTimer(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	Config.Channel = -400
+	stopChannelAlbums(t)
+	if err := ForwardChannelPost(bot, channelPostContext(bot, channelAlbumPost("", 501, "stale-timer"))); err != nil {
+		t.Fatal(err)
+	}
+	cache.mu.Lock()
+	time.Sleep(800 * time.Millisecond)
+	cache.queue(Config.Channel, channelAlbumPost("", 502, "stale-timer"))
+	cache.mu.Unlock()
+	time.Sleep(200 * time.Millisecond)
+	if n := len(client.callsFor("forwardMessages")); n != 0 {
+		t.Fatalf("stale timer forwarded the rescheduled album: %d calls", n)
+	}
+	waitForCalls(t, client, "forwardMessages", 1)
+	time.Sleep(700 * time.Millisecond)
+	calls := client.callsFor("forwardMessages")
+	if len(calls) != 1 {
+		t.Fatalf("forwardMessages calls = %d, want 1", len(calls))
+	}
+	if ids, ok := calls[0].Params["message_ids"].([]int64); !ok || !reflect.DeepEqual(ids, []int64{501, 502}) {
+		t.Fatalf("message_ids = %v, want [501 502]", calls[0].Params["message_ids"])
+	}
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if _, ok := cache.albums["stale-timer"]; ok {
+		t.Fatal("forwarded album stayed in the cache")
+	}
 }
 
 // TestForwardChannelPost covers the channel -> chat forwarding, including the
@@ -24,15 +127,7 @@ func TestForwardChannelPost(t *testing.T) {
 	Config.StreamChannel = -500
 	// Stop any batching timer before setupTestEnv restores the Bot global,
 	// otherwise the timer callback would run against a nil Bot.
-	t.Cleanup(func() {
-		cache.mu.Lock()
-		for groupID, timer := range cache.timers {
-			timer.Stop()
-			delete(cache.timers, groupID)
-			delete(cache.groups, groupID)
-		}
-		cache.mu.Unlock()
-	})
+	stopChannelAlbums(t)
 
 	// Posts outside the configured channel are ignored.
 	other := testMessage("пост", nil)
