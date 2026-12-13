@@ -32,6 +32,7 @@ func runPersonalReminders(ctx context.Context, bot *gotgbot.Bot, db *gorm.DB) {
 // concurrent schedulers skip claimed rows and cancellation serializes with send.
 // Bot API has no idempotency key: a crash after send but before commit can repeat.
 func sendDuePersonalReminders(ctx context.Context, bot *gotgbot.Bot, db *gorm.DB, now time.Time) error {
+	started := time.Now()
 	var rows []PersonalReminder
 	if err := pendingPersonalReminders(db.WithContext(ctx)).Where("next_attempt_at <= ?", now.Unix()).Order("next_attempt_at, id").Limit(20).Find(&rows).Error; err != nil {
 		return err
@@ -69,7 +70,7 @@ func sendDuePersonalReminders(ctx context.Context, bot *gotgbot.Bot, db *gorm.DB
 			if apiErr != nil && apiErr.ResponseParams != nil && apiErr.ResponseParams.RetryAfter > retry {
 				retry = apiErr.ResponseParams.RetryAfter
 			}
-			return tx.Model(&row).Update("next_attempt_at", now.Unix()+retry).Error
+			return tx.Model(&row).Update("next_attempt_at", now.Add(time.Since(started)).Unix()+retry).Error
 		})
 		if err != nil {
 			failures = append(failures, err)
