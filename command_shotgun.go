@@ -23,13 +23,13 @@ func Shotgun(bot *gotgbot.Bot, context *ext.Context) error {
 	Remove(bot, context)
 
 	var userID int64
-	command, _, _ := strings.Cut(context.Args()[0], "@")
+	command := invokedCommand(context.Args())
 	isMegamlem := command == "/megamlem"
 	header := ""
 	text := ""
 	if isMegamlem {
 		header = "Неизвестно откуда появившийся гигантский чёрный кот совершает <b>МЕГАМЛЕМ!</b>\n\n"
-	} else if strings.Contains(context.Args()[0], "gigabite") {
+	} else if strings.Contains(command, "gigabite") {
 		header = fmt.Sprintf("😼 %v сделал кусь чату!\n\n", MentionUser(context.EffectiveUser))
 	} else {
 		header = fmt.Sprintf("💥 %v выстрелил по чату из шотгана!\n\n", MentionUser(context.EffectiveUser))

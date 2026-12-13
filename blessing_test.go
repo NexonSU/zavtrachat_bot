@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/PaulSonOfLars/gotgbot/v2"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 )
 
 // resetSuicideState zeroes the Blessing globals (burst counter / video cooldown)
@@ -340,6 +343,34 @@ func TestKill(t *testing.T) {
 	}
 }
 
+func TestKillVariantFromCaptionAndCase(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	seedUser(777, "target", "Цель")
+	caption := testMessage("", testUser(100))
+	caption.Caption = "/kilobite"
+	caption.Photo = []gotgbot.PhotoSize{{FileId: "pho1"}}
+	caption.ReplyToMessage = testMessage("сообщение", &targetUser)
+	for name, ctx := range map[string]*ext.Context{
+		"caption":   ext.NewContext(bot, &gotgbot.Update{UpdateId: 1, Message: caption}, nil),
+		"uppercase": testContext(bot, "/KILOBITE@TestBot 777", testUser(100)),
+	} {
+		client.Calls = nil
+		if err := Kill(bot, ctx); err != nil {
+			t.Fatalf("Kill (%s): %v", name, err)
+		}
+		calls := client.callsFor("restrictChatMember")
+		if len(calls) != 1 {
+			t.Fatalf("Kill (%s): restrictChatMember calls = %d, want 1", name, len(calls))
+		}
+		if until, ok := calls[0].Params["until_date"].(int64); !ok || time.Until(time.Unix(until, 0)) < 24*time.Hour {
+			t.Errorf("Kill (%s): until_date = %v, want the kilo multiplier", name, calls[0].Params["until_date"])
+		}
+		if texts := client.sentTexts(); len(texts) != 1 || !strings.Contains(texts[0], "сделал кусь") {
+			t.Errorf("Kill (%s) sent %q, want the bite wording", name, texts)
+		}
+	}
+}
+
 func TestRedemption(t *testing.T) {
 	bot, client := setupTestEnv(t)
 
@@ -447,6 +478,24 @@ func TestShotgun(t *testing.T) {
 	}
 	if n := len(client.callsFor("restrictChatMember")); n != 10 {
 		t.Errorf("Shotgun (cap): restrictChatMember calls = %d, want 10", n)
+	}
+}
+
+func TestShotgunVariantCase(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	seedChatStats(777)
+	if err := Shotgun(bot, testContext(bot, "/GIGABITE@TestBot", testUser(100))); err != nil {
+		t.Fatalf("Shotgun (GIGABITE): %v", err)
+	}
+	if texts := client.sentTexts(); len(texts) != 1 || !strings.Contains(texts[0], "сделал кусь чату") {
+		t.Errorf("Shotgun (GIGABITE) sent %q, want bite message", texts)
+	}
+	client.Calls = nil
+	if err := Shotgun(bot, testContext(bot, "/MEGAMLEM", testUser(100))); err != nil {
+		t.Fatalf("Shotgun (MEGAMLEM): %v", err)
+	}
+	if n := len(client.callsFor("sendPhoto")); n != 1 {
+		t.Errorf("Shotgun (MEGAMLEM): sendPhoto calls = %d, want the megamlem picture", n)
 	}
 }
 

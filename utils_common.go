@@ -24,6 +24,14 @@ func StringInSlice(a string, list []string) bool {
 	return slices.Contains(list, a)
 }
 
+func invokedCommand(args []string) string {
+	if len(args) == 0 {
+		return ""
+	}
+	command, _, _ := strings.Cut(args[0], "@")
+	return strings.ToLower(command)
+}
+
 // MarshalOmitEmptyAll converts a struct to JSON, dropping ALL zero-value fields.
 func MarshalOmitEmptyAll(v any) ([]byte, error) {
 	val := reflect.ValueOf(v)
