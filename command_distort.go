@@ -107,21 +107,8 @@ func Distort(bot *gotgbot.Bot, context *ext.Context) error {
 		return err
 	}
 
-	var done = make(chan bool, 1)
-	go func() {
-		for {
-			select {
-			case <-done:
-				return
-			default:
-				context.EffectiveChat.SendAction(bot, gotgbot.ChatActionUploadDocument, nil)
-			}
-			time.Sleep(time.Second * 5)
-		}
-	}()
-	defer func() {
-		done <- true
-	}()
+	stopAction := startMediaChatAction(bot, context.EffectiveChat.Id, gotgbot.ChatActionUploadDocument)
+	defer stopAction()
 
 	workdir := fmt.Sprintf("%v/telegram-go-chatbot-distort/%v", DistortTempDir, media.FileID)
 	outputFile := fmt.Sprintf("%v/output.mp4", workdir)
