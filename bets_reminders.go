@@ -55,7 +55,7 @@ func runBetReminders(ctx context.Context, bot *gotgbot.Bot, db *gorm.DB, chatID 
 			return
 		}
 		now := time.Now()
-		if err := sendDueBetReminders(bot, db, chatID, now); err != nil {
+		if err := sendDueBetReminders(ctx, bot, db, chatID, now); err != nil && ctx.Err() == nil {
 			slog.Error("bet reminders failed", "error", err)
 		}
 		delay := time.Until(time.Now().Truncate(time.Minute).Add(time.Minute))
@@ -69,19 +69,23 @@ func runBetReminders(ctx context.Context, bot *gotgbot.Bot, db *gorm.DB, chatID 
 	}
 }
 
-func sendDueBetReminders(bot *gotgbot.Bot, db *gorm.DB, chatID int64, now time.Time) error {
+func sendDueBetReminders(ctx context.Context, bot *gotgbot.Bot, db *gorm.DB, chatID int64, now time.Time) error {
 	if chatID == 0 || now.In(betMoscow).Hour() < 12 {
 		return nil
 	}
 	day := betCalendarDay(now).Unix()
 	var bets []Bets
-	if err := db.Where("timestamp >= ? AND timestamp < ? AND reminder_sent_at = 0", day, day+86400).
+	if err := db.WithContext(ctx).Where("timestamp >= ? AND timestamp < ? AND reminder_sent_at = 0", day, day+86400).
 		Order("timestamp, user_id, text").Find(&bets).Error; err != nil {
 		return err
 	}
+	marks := db.WithContext(context.WithoutCancel(ctx))
 	var failures []error
 	for _, bet := range bets {
-		err := db.Transaction(func(tx *gorm.DB) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := marks.Transaction(func(tx *gorm.DB) error {
 			// PostgreSQL locks survive until commit. Concurrent scheduler instances
 			// skip a claimed row; a normal restart sees the persisted sent marker.
 			var pending Bets
@@ -109,7 +113,7 @@ func sendDueBetReminders(bot *gotgbot.Bot, db *gorm.DB, chatID int64, now time.T
 			for _, part := range betReminderParts(pending.Text) {
 				page := pending
 				page.Text = part
-				_, err := bot.SendMessage(chatID, betReminderText(page, label), &gotgbot.SendMessageOpts{
+				_, err := bot.SendMessageWithContext(ctx, chatID, betReminderText(page, label), &gotgbot.SendMessageOpts{
 					ParseMode:   gotgbot.ParseModeHTML,
 					RequestOpts: &gotgbot.RequestOpts{Timeout: 15 * time.Second},
 				})

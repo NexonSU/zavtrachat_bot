@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -190,7 +191,7 @@ func TestBirthdaySchedulerTimeMembershipRetryAndRestart(t *testing.T) {
 	u := gotgbot.User{Id: 42, Username: "old"}
 	addBirthday(&DB, u, 3, 11)
 	now := birthdayNow()
-	if err := sendDueBirthdays(bot, &DB, Config.Chat, now.Add(-time.Second)); err != nil {
+	if err := sendDueBirthdays(context.Background(), bot, &DB, Config.Chat, now.Add(-time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	if len(c.callsFor("getChatMember")) != 0 {
@@ -198,7 +199,7 @@ func TestBirthdaySchedulerTimeMembershipRetryAndRestart(t *testing.T) {
 	}
 	for _, status := range []string{"left", "kicked"} {
 		c.setMemberStatus(42, status)
-		if err := sendDueBirthdays(bot, &DB, Config.Chat, now); err != nil {
+		if err := sendDueBirthdays(context.Background(), bot, &DB, Config.Chat, now); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -207,7 +208,7 @@ func TestBirthdaySchedulerTimeMembershipRetryAndRestart(t *testing.T) {
 	}
 	c.setResult("getChatMember", json.RawMessage(`{"status":"restricted","is_member":true,"user":{"id":42,"first_name":"Pan Kotek","username":"nakxwest"}}`))
 	c.setError("sendPhoto", errors.New("temporary upload failure"))
-	if err := sendDueBirthdays(bot, &DB, Config.Chat, now); err == nil {
+	if err := sendDueBirthdays(context.Background(), bot, &DB, Config.Chat, now); err == nil {
 		t.Fatal("lost upload failure")
 	}
 	var count int64
@@ -217,7 +218,7 @@ func TestBirthdaySchedulerTimeMembershipRetryAndRestart(t *testing.T) {
 	}
 	c.setError("sendPhoto", nil)
 	c.clearCalls()
-	if err := sendDueBirthdays(bot, &DB, Config.Chat, now.Add(time.Minute)); err != nil {
+	if err := sendDueBirthdays(context.Background(), bot, &DB, Config.Chat, now.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	photos := c.callsFor("sendPhoto")
@@ -230,16 +231,45 @@ func TestBirthdaySchedulerTimeMembershipRetryAndRestart(t *testing.T) {
 	if eph := photos[0].Params["ephemeral_message_parameters"]; eph != nil {
 		t.Fatal("private birthday card")
 	}
-	if err := sendDueBirthdays(bot, &DB, Config.Chat, now.Add(time.Hour)); err != nil {
+	if err := sendDueBirthdays(context.Background(), bot, &DB, Config.Chat, now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	deleteBirthday(&DB, u)
 	addBirthday(&DB, u, 3, 11)
-	if err := sendDueBirthdays(bot, &DB, Config.Chat, now.Add(2*time.Hour)); err != nil {
+	if err := sendDueBirthdays(context.Background(), bot, &DB, Config.Chat, now.Add(2*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if len(c.callsFor("sendPhoto")) != 1 {
 		t.Fatal("duplicate after restart or delete/readd")
+	}
+}
+
+func TestBirthdaySchedulerStopsOnShutdownAndKeepsMarker(t *testing.T) {
+	bot, c := setupTestEnv(t)
+	for _, id := range []int64{42, 43} {
+		if _, err := addBirthday(&DB, gotgbot.User{Id: id, Username: fmt.Sprintf("user%d", id)}, 3, 11); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c.Observe = func(method string, _ map[string]any) {
+		if method == "sendPhoto" {
+			cancel()
+		}
+	}
+	if err := sendDueBirthdays(ctx, bot, &DB, Config.Chat, birthdayNow()); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if n := len(c.callsFor("sendPhoto")); n != 1 {
+		t.Fatalf("sent %d cards after shutdown, want 1", n)
+	}
+	var deliveries []BirthdayDelivery
+	if err := DB.Find(&deliveries).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(deliveries) != 1 || deliveries[0].UserID != 42 {
+		t.Fatalf("deliveries = %+v, want only the delivered card marked", deliveries)
 	}
 }
 
@@ -248,7 +278,7 @@ func TestBirthdaySchedulerUnresolvedLeapAndMembershipFailure(t *testing.T) {
 	b := Birthday{Username: "unknown", Name: "Неизвестный", Day: 29, Month: 2}
 	DB.Create(&b)
 	now := time.Date(2027, 2, 28, 7, 0, 0, 0, time.UTC)
-	if err := sendDueBirthdays(bot, &DB, Config.Chat, now); err != nil {
+	if err := sendDueBirthdays(context.Background(), bot, &DB, Config.Chat, now); err != nil {
 		t.Fatal(err)
 	}
 	if len(c.callsFor("sendPhoto")) != 0 {
@@ -256,11 +286,11 @@ func TestBirthdaySchedulerUnresolvedLeapAndMembershipFailure(t *testing.T) {
 	}
 	seedUser(42, "unknown", "Известный")
 	c.setError("getChatMember", errors.New("membership failed"))
-	if err := sendDueBirthdays(bot, &DB, Config.Chat, now); err == nil {
+	if err := sendDueBirthdays(context.Background(), bot, &DB, Config.Chat, now); err == nil {
 		t.Fatal("unverified membership")
 	}
 	c.setError("getChatMember", nil)
-	if err := sendDueBirthdays(bot, &DB, Config.Chat, now); err != nil {
+	if err := sendDueBirthdays(context.Background(), bot, &DB, Config.Chat, now); err != nil {
 		t.Fatal(err)
 	}
 	if len(c.callsFor("sendPhoto")) != 1 {
@@ -381,7 +411,7 @@ func TestBirthdayPostgresConcurrentDeliveryAndRegistration(t *testing.T) {
 		}
 	}
 	first := make(chan error, 1)
-	go func() { first <- sendDueBirthdays(bot, db, Config.Chat, birthdayNow()) }()
+	go func() { first <- sendDueBirthdays(context.Background(), bot, db, Config.Chat, birthdayNow()) }()
 	select {
 	case <-entered:
 	case err := <-first:
@@ -391,7 +421,7 @@ func TestBirthdayPostgresConcurrentDeliveryAndRegistration(t *testing.T) {
 		t.Fatal("first worker did not send")
 	}
 	second := make(chan error, 1)
-	go func() { second <- sendDueBirthdays(bot, db, Config.Chat, birthdayNow()) }()
+	go func() { second <- sendDueBirthdays(context.Background(), bot, db, Config.Chat, birthdayNow()) }()
 	select {
 	case err := <-second:
 		if err != nil {
@@ -416,7 +446,7 @@ func TestBirthdayPostgresConcurrentDeliveryAndRegistration(t *testing.T) {
 	if err := importBirthdays(reopened); err != nil {
 		t.Fatal(err)
 	}
-	if err := sendDueBirthdays(bot, reopened, Config.Chat, birthdayNow()); err != nil {
+	if err := sendDueBirthdays(context.Background(), bot, reopened, Config.Chat, birthdayNow()); err != nil {
 		t.Fatal(err)
 	}
 	if len(c.callsFor("sendPhoto")) != 1 {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"html"
@@ -127,12 +128,12 @@ func TestBirthday(bot *gotgbot.Bot, ctx *ext.Context) error {
 	if err != nil {
 		return sendZBHelp(bot, ctx, "Не удалось найти @nakxwest в базе пользователей бота.")
 	}
-	present, err := birthdayMember(bot, Config.Chat, u.Id)
+	present, err := birthdayMember(context.Background(), bot, Config.Chat, u.Id)
 	if err != nil {
 		return err
 	}
 	if present == nil {
 		return sendZBHelp(bot, ctx, "@nakxwest сейчас не состоит в чате.")
 	}
-	return sendBirthdayCard(bot, Config.Chat, *present)
+	return sendBirthdayCard(context.Background(), bot, Config.Chat, *present)
 }

@@ -16,8 +16,8 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-func birthdayMember(bot *gotgbot.Bot, chatID, userID int64) (*gotgbot.User, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+func birthdayMember(ctx context.Context, bot *gotgbot.Bot, chatID, userID int64) (*gotgbot.User, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	m, err := bot.GetChatMemberWithContext(ctx, chatID, userID, nil)
 	if err != nil {
@@ -45,8 +45,8 @@ func birthdayMember(bot *gotgbot.Bot, chatID, userID int64) (*gotgbot.User, erro
 	return &u, nil
 }
 
-func sendBirthdayCard(bot *gotgbot.Bot, chatID int64, u gotgbot.User) error {
-	avatar := quoteAvatar(context.Background(), bot, quoteContent{UserID: u.Id})
+func sendBirthdayCard(ctx context.Context, bot *gotgbot.Bot, chatID int64, u gotgbot.User) error {
+	avatar := quoteAvatar(ctx, bot, quoteContent{UserID: u.Id})
 	card, err := renderBirthday(UserFullName(&u), avatar, rand.IntN(len(birthdayBackgroundNames)))
 	if err != nil {
 		return err
@@ -56,7 +56,7 @@ func sendBirthdayCard(bot *gotgbot.Bot, chatID int64, u gotgbot.User) error {
 		label = "@" + u.Username
 	}
 	caption := fmt.Sprintf("🎉 <a href=\"tg://user?id=%d\">%s</a>", u.Id, html.EscapeString(label))
-	_, err = bot.SendPhoto(chatID, gotgbot.InputFileByReader("birthday.png", bytes.NewReader(card)), &gotgbot.SendPhotoOpts{Caption: caption, ParseMode: gotgbot.ParseModeHTML, RequestOpts: &gotgbot.RequestOpts{Timeout: 30 * time.Second}})
+	_, err = bot.SendPhotoWithContext(ctx, chatID, gotgbot.InputFileByReader("birthday.png", bytes.NewReader(card)), &gotgbot.SendPhotoOpts{Caption: caption, ParseMode: gotgbot.ParseModeHTML, RequestOpts: &gotgbot.RequestOpts{Timeout: 30 * time.Second}})
 	return err
 }
 
@@ -68,7 +68,7 @@ func runBirthdayReminders(ctx context.Context, bot *gotgbot.Bot, db *gorm.DB, ch
 		if ctx.Err() != nil {
 			return
 		}
-		if err := sendDueBirthdays(bot, db, chatID, time.Now()); err != nil {
+		if err := sendDueBirthdays(ctx, bot, db, chatID, time.Now()); err != nil && ctx.Err() == nil {
 			slog.Error("birthday reminders failed", "error", err)
 		}
 		timer := time.NewTimer(time.Until(time.Now().Truncate(time.Minute).Add(time.Minute)))
@@ -81,23 +81,27 @@ func runBirthdayReminders(ctx context.Context, bot *gotgbot.Bot, db *gorm.DB, ch
 	}
 }
 
-func sendDueBirthdays(bot *gotgbot.Bot, db *gorm.DB, chatID int64, now time.Time) error {
+func sendDueBirthdays(ctx context.Context, bot *gotgbot.Bot, db *gorm.DB, chatID int64, now time.Time) error {
 	now = now.In(betMoscow)
 	if chatID == 0 || now.Hour() < 10 {
 		return nil
 	}
 	month, day := int(now.Month()), now.Day()
-	q := db.Where("deleted = ? AND month = ? AND day = ?", false, month, day)
+	q := db.WithContext(ctx).Where("deleted = ? AND month = ? AND day = ?", false, month, day)
 	if month == 2 && day == 28 && birthdayDate(Birthday{Month: 2, Day: 29}, now.Year()).Day() == 28 {
-		q = db.Where("deleted = ? AND month = 2 AND day IN ?", false, []int{28, 29})
+		q = db.WithContext(ctx).Where("deleted = ? AND month = 2 AND day IN ?", false, []int{28, 29})
 	}
 	var rows []Birthday
 	if err := q.Order("id").Find(&rows).Error; err != nil {
 		return err
 	}
+	marks := db.WithContext(context.WithoutCancel(ctx))
 	var failures []error
 	for _, row := range rows {
-		err := db.Transaction(func(tx *gorm.DB) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := marks.Transaction(func(tx *gorm.DB) error {
 			var b Birthday
 			err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).Where("id = ? AND deleted = ?", row.ID, false).First(&b).Error
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -133,14 +137,14 @@ func sendDueBirthdays(bot *gotgbot.Bot, db *gorm.DB, chatID int64, now time.Time
 			if !errors.Is(err, gorm.ErrRecordNotFound) {
 				return err
 			}
-			u, err := birthdayMember(bot, chatID, *b.UserID)
+			u, err := birthdayMember(ctx, bot, chatID, *b.UserID)
 			if err != nil {
 				return err
 			}
 			if u == nil {
 				return nil
 			}
-			if err := sendBirthdayCard(bot, chatID, *u); err != nil {
+			if err := sendBirthdayCard(ctx, bot, chatID, *u); err != nil {
 				return err
 			}
 			return tx.Create(&BirthdayDelivery{UserID: u.Id, Year: now.Year(), SentAt: now.Unix()}).Error

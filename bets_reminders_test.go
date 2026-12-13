@@ -63,13 +63,13 @@ func TestBetRemindersNoonPublicMentionAndRestart(t *testing.T) {
 	if err := DB.Create(&bet).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := sendDueBetReminders(bot, &DB, Config.Chat, noon.Add(-time.Second)); err != nil {
+	if err := sendDueBetReminders(context.Background(), bot, &DB, Config.Chat, noon.Add(-time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	if len(client.sentTexts()) != 0 {
 		t.Fatal("sent before noon")
 	}
-	if err := sendDueBetReminders(bot, &DB, Config.Chat, noon); err != nil {
+	if err := sendDueBetReminders(context.Background(), bot, &DB, Config.Chat, noon); err != nil {
 		t.Fatal(err)
 	}
 	calls := client.callsFor("sendMessage")
@@ -91,7 +91,7 @@ func TestBetRemindersNoonPublicMentionAndRestart(t *testing.T) {
 		t.Fatal(saved)
 	}
 	// There is no in-memory delivery state: a new invocation still skips it.
-	if err := sendDueBetReminders(bot, &DB, Config.Chat, noon.Add(time.Hour)); err != nil {
+	if err := sendDueBetReminders(context.Background(), bot, &DB, Config.Chat, noon.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if len(client.sentTexts()) != 1 {
@@ -114,7 +114,7 @@ func TestBetRemindersCatchUpLegacyDatesAndFailure(t *testing.T) {
 		}
 	}
 	client.setError("sendMessage", errors.New("temporary failure"))
-	if err := sendDueBetReminders(bot, &DB, Config.Chat, now); err == nil {
+	if err := sendDueBetReminders(context.Background(), bot, &DB, Config.Chat, now); err == nil {
 		t.Fatal("expected send error")
 	}
 	var row Bets
@@ -126,18 +126,49 @@ func TestBetRemindersCatchUpLegacyDatesAndFailure(t *testing.T) {
 	}
 	client.setError("sendMessage", nil)
 	client.clearCalls()
-	if err := sendDueBetReminders(bot, &DB, Config.Chat, now); err != nil {
+	if err := sendDueBetReminders(context.Background(), bot, &DB, Config.Chat, now); err != nil {
 		t.Fatal(err)
 	}
 	texts := client.sentTexts()
 	if len(texts) != 1 || !strings.HasPrefix(texts[0], "Ранее <a href=\"tg://user?id=42\">42</a>") || !strings.Contains(texts[0], "today") {
 		t.Fatal(texts)
 	}
-	if err := sendDueBetReminders(bot, &DB, Config.Chat, now.Add(2*time.Minute)); err != nil {
+	if err := sendDueBetReminders(context.Background(), bot, &DB, Config.Chat, now.Add(2*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if len(client.sentTexts()) != 1 {
 		t.Fatal("sent tomorrow's bet before noon")
+	}
+}
+
+func TestBetRemindersStopOnShutdownAndKeepMarker(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	noon := time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
+	day := betCalendarDay(noon).Unix()
+	for _, bet := range []Bets{{UserID: 42, Text: "first", Timestamp: day}, {UserID: 43, Text: "second", Timestamp: day}} {
+		if err := DB.Create(&bet).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	client.Observe = func(method string, _ map[string]any) {
+		if method == "sendMessage" {
+			cancel()
+		}
+	}
+	if err := sendDueBetReminders(ctx, bot, &DB, Config.Chat, noon); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if n := len(client.sentTexts()); n != 1 {
+		t.Fatalf("sent %d reminders after shutdown, want 1", n)
+	}
+	var sent []Bets
+	if err := DB.Order("user_id").Find(&sent).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(sent) != 2 || sent[0].ReminderSentAt != noon.Unix() || sent[1].ReminderSentAt != 0 {
+		t.Fatalf("delivery markers = %+v, want only the delivered bet marked", sent)
 	}
 }
 
@@ -152,7 +183,7 @@ func TestBetDeletedBeforeNoonAndAuthorWithoutUsername(t *testing.T) {
 		t.Fatal(err)
 	}
 	client.clearCalls()
-	if err := sendDueBetReminders(bot, &DB, Config.Chat, now); err != nil {
+	if err := sendDueBetReminders(context.Background(), bot, &DB, Config.Chat, now); err != nil {
 		t.Fatal(err)
 	}
 	if len(client.sentTexts()) != 0 {
@@ -207,7 +238,7 @@ func TestBetMultiplePredictionsAndCreationDateInList(t *testing.T) {
 	}
 	client.clearCalls()
 	noon := time.Date(day.Year(), day.Month(), day.Day(), 12, 0, 0, 0, betMoscow)
-	if err := sendDueBetReminders(bot, &DB, Config.Chat, noon); err != nil {
+	if err := sendDueBetReminders(context.Background(), bot, &DB, Config.Chat, noon); err != nil {
 		t.Fatal(err)
 	}
 	if len(client.sentTexts()) != 2 {
@@ -294,7 +325,7 @@ func TestBetPostgresLegacyMigrationAndConcurrentDelivery(t *testing.T) {
 		}
 	}
 	first := make(chan error, 1)
-	go func() { first <- sendDueBetReminders(bot, &db, Config.Chat, now) }()
+	go func() { first <- sendDueBetReminders(context.Background(), bot, &db, Config.Chat, now) }()
 	select {
 	case <-entered:
 	case <-time.After(5 * time.Second):
@@ -302,7 +333,7 @@ func TestBetPostgresLegacyMigrationAndConcurrentDelivery(t *testing.T) {
 		t.Fatal("first worker did not send")
 	}
 	second := make(chan error, 1)
-	go func() { second <- sendDueBetReminders(bot, &db, Config.Chat, now) }()
+	go func() { second <- sendDueBetReminders(context.Background(), bot, &db, Config.Chat, now) }()
 	select {
 	case err := <-second:
 		if err != nil {
@@ -324,7 +355,7 @@ func TestBetPostgresLegacyMigrationAndConcurrentDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	closeTestDB(t, &reconnected)
-	if err := sendDueBetReminders(bot, &reconnected, Config.Chat, now); err != nil {
+	if err := sendDueBetReminders(context.Background(), bot, &reconnected, Config.Chat, now); err != nil {
 		t.Fatal(err)
 	}
 	if len(client.sentTexts()) != 1 {
