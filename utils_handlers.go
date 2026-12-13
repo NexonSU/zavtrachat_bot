@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -18,15 +19,34 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 )
 
+const albumCacheTTL = 24 * time.Hour
+
 type AlbumCache struct {
-	mu     sync.Mutex
-	timers map[string]*time.Timer
-	groups map[string][]int64
+	mu      sync.Mutex
+	groups  map[string][]int64
+	updated map[string]time.Time
 }
 
 var ChatAlbumCache = &AlbumCache{
-	timers: make(map[string]*time.Timer),
-	groups: make(map[string][]int64),
+	groups:  make(map[string][]int64),
+	updated: make(map[string]time.Time),
+}
+
+func (c *AlbumCache) add(groupID string, messageID int64, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.updated[groupID]; !ok {
+		for id, updated := range c.updated {
+			if now.Sub(updated) > albumCacheTTL {
+				delete(c.updated, id)
+				delete(c.groups, id)
+			}
+		}
+	}
+	c.updated[groupID] = now
+	if !slices.Contains(c.groups[groupID], messageID) {
+		c.groups[groupID] = append(c.groups[groupID], messageID)
+	}
 }
 
 var onlyWords = regexp.MustCompile(`[,.!?]+`)
@@ -118,11 +138,7 @@ func CacheAlbumId(bot *gotgbot.Bot, context *ext.Context) error {
 		return nil
 	}
 
-	ChatAlbumCache.mu.Lock()
-	defer ChatAlbumCache.mu.Unlock()
-
-	groupID := context.EffectiveMessage.MediaGroupId
-	ChatAlbumCache.groups[groupID] = append(ChatAlbumCache.groups[groupID], context.EffectiveMessage.MessageId)
+	ChatAlbumCache.add(context.EffectiveMessage.MediaGroupId, context.EffectiveMessage.MessageId, time.Now())
 	return nil
 }
 

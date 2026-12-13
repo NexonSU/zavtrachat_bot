@@ -2,6 +2,7 @@ package main
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -209,6 +210,7 @@ func TestCacheAlbumId(t *testing.T) {
 	t.Cleanup(func() {
 		ChatAlbumCache.mu.Lock()
 		delete(ChatAlbumCache.groups, "test-album-cache")
+		delete(ChatAlbumCache.updated, "test-album-cache")
 		ChatAlbumCache.mu.Unlock()
 	})
 
@@ -235,5 +237,28 @@ func TestCacheAlbumId(t *testing.T) {
 	ChatAlbumCache.mu.Unlock()
 	if !reflect.DeepEqual(ids, []int64{321}) {
 		t.Errorf("CacheAlbumId: cached ids = %v, want [321]", ids)
+	}
+
+	if err := CacheAlbumId(bot, ext.NewContext(bot, &gotgbot.Update{UpdateId: 2, Message: msg}, nil)); err != nil {
+		t.Fatalf("CacheAlbumId (redelivered): %v", err)
+	}
+	ChatAlbumCache.mu.Lock()
+	ids = slices.Clone(ChatAlbumCache.groups["test-album-cache"])
+	ChatAlbumCache.mu.Unlock()
+	if !reflect.DeepEqual(ids, []int64{321}) {
+		t.Errorf("CacheAlbumId (redelivered): cached ids = %v, want [321]", ids)
+	}
+}
+
+func TestAlbumCacheEviction(t *testing.T) {
+	c := &AlbumCache{groups: make(map[string][]int64), updated: make(map[string]time.Time)}
+	base := time.Unix(1800000000, 0)
+	c.add("old", 1, base)
+	c.add("recent", 2, base.Add(time.Hour))
+	c.add("recent", 3, base.Add(albumCacheTTL))
+	c.add("new", 4, base.Add(albumCacheTTL+time.Second))
+	want := map[string][]int64{"recent": {2, 3}, "new": {4}}
+	if !reflect.DeepEqual(c.groups, want) || len(c.updated) != len(want) {
+		t.Fatalf("groups = %v, updated = %v, want %v", c.groups, c.updated, want)
 	}
 }

@@ -139,7 +139,7 @@ users in `ZAVTRA_ADMINS` and the sysadmin.
 | `/invert`, `/reverse`, `/loop` | reverse or loop media | ffmpeg, ffprobe |
 | `/mp3` | download audio from a link (YouTube etc.) | yt-dlp, ffmpeg |
 | `/download`, `/wget` | download video from a link | yt-dlp, ffmpeg |
-| `/save`, `/savetopm`, `/giveme`, `/topm` | save a post to PM (copies it into the private chat, the bot must be unblocked) | — |
+| `/save`, `/savetopm`, `/giveme`, `/topm` | save a post to PM (copies it into the private chat, the bot must be unblocked; an album is copied whole if the bot saw it during the last 24 hours, otherwise only the replied-to message) | — |
 
 `/sweet` sends a card in reply to the original message in a group or in PM.
 Participants share a limit of five cards per hour. Main-chat administrators,
