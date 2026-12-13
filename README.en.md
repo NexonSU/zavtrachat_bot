@@ -338,10 +338,15 @@ The image has `WORKDIR /`, `ENTRYPOINT /goapp` and ffmpeg installed; configurati
 
 [`deploy.yml`](.github/workflows/deploy.yml) lists the paths that trigger tests on
 pull requests and pushes to `master`. The tests run on `ubuntu-latest` with
-PostgreSQL 18 and upload coverage as an artifact. After tests pass for a push
-to `master`, a self-hosted runner builds `telegram-go-chatbot`, copies it to
-`/home/telegram/bot/` and restarts the service through systemd. Deployments run
-one at a time.
+PostgreSQL 18. The [CI script](.github/scripts/test.py) runs three Go processes
+in parallel with race detection and combines their coverage reports. Two processes
+test quotes and other cards. The third runs everything else, including PostgreSQL
+and media tests.
+
+Different commits can run tests concurrently. After tests pass on `master`, a
+self-hosted runner builds `telegram-go-chatbot` one deployment at a time. Before
+copying it to `/home/telegram/bot/` and restarting the service through systemd,
+the runner skips installation if a newer push has triggered the same workflow.
 
 The service can read its settings from the systemd environment or from `.env`
 in its working directory. This workflow requires the `ZAVTRA_QUOTE_PROTECTED_USERNAMES`

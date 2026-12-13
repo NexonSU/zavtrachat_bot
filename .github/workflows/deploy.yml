@@ -2,7 +2,7 @@ name: Deploy
 on:
   push:
     branches: [master]
-    paths:
+    paths: &tested-paths
       - '**.go'
       - 'assets/quote-backgrounds/*.png'
       - 'assets/sweet-backgrounds/*.jpg'
@@ -11,24 +11,17 @@ on:
       - 'go.mod'
       - 'go.sum'
       - '.github/workflows/deploy.yml'
+      - '.github/scripts/test.py'
   pull_request:
-    paths:
-      - '**.go'
-      - 'assets/quote-backgrounds/*.png'
-      - 'assets/sweet-backgrounds/*.jpg'
-      - 'assets/birthday-backgrounds/*.png'
-      - 'assets/birthdays.json'
-      - 'go.mod'
-      - 'go.sum'
-      - '.github/workflows/deploy.yml'
+    paths: *tested-paths
 permissions:
   contents: read
-# Serialize deploys and cancel superseded pull request checks.
-concurrency:
-  group: deploy-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   Test:
+    # Each push can test immediately. Superseded PR checks can still be cancelled.
+    concurrency:
+      group: test-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -48,13 +41,13 @@ jobs:
     - name: Checkout repo
       uses: actions/checkout@v7.0.1
     - name: Set up Go
+      id: setup-go
       uses: actions/setup-go@v7.1.0
       with:
         go-version-file: go.mod
-        # Refresh the build cache if the test command or flags change.
-        cache-dependency-path: |
-          go.sum
-          .github/workflows/deploy.yml
+    - name: Compile once when the Go cache is cold
+      if: steps.setup-go.outputs.cache-hit != 'true'
+      run: go test -c -o /dev/null -vet=all -race -cover ./...
     - name: Install required media tools
       timeout-minutes: 15
       run: |
@@ -73,9 +66,7 @@ jobs:
       env:
         ZAVTRA_TEST_POSTGRES_DSN: host=127.0.0.1 port=5432 user=postgres password=test-only-password dbname=testbot sslmode=disable
         ZAVTRA_REQUIRE_MEDIA_TESTS: '1'
-      run: |
-        set -o pipefail
-        go test -vet=all -race -count=1 -timeout 300s -coverprofile=coverage.out -json ./... | tee test-results.jsonl
+      run: python3 .github/scripts/test.py
     - name: Test summary and skipped tests
       if: always()
       run: |
@@ -116,6 +107,12 @@ jobs:
     # tests on GitHub's runner, never the sudo build/restart of the self-hosted one.
     needs: Test
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    concurrency:
+      group: deploy-master
+      queue: max
+    permissions:
+      contents: read
+      actions: read
     runs-on: self-hosted
     steps:
     - name: Checkout repo
@@ -157,7 +154,7 @@ jobs:
         PY
           echo "Private chat channel catalog staged for the bot"
         fi
-    - name: Build and install bot
+    - name: Build bot
       env:
         QUOTE_PROTECTED_AUTHORS: ${{ secrets.ZAVTRA_QUOTE_PROTECTED_USERNAMES }}
       run: |
@@ -167,9 +164,33 @@ jobs:
           ldflags="$ldflags -X main.deployedChatChannelSeedPath=$CHAT_CHANNELS_SEED_DIR/seed.json"
         fi
         go build -ldflags "$ldflags" -o telegram-go-chatbot
-        sudo cp -fu telegram-go-chatbot /home/telegram/bot/
-    - name: Restarting telegram-go-chatbot service
+    - name: Check for a newer deployable push
+      id: latest
+      env:
+        GH_TOKEN: ${{ github.token }}
       run: |
+        # Compare pushes that triggered this workflow. A docs-only commit
+        # on master must not prevent the tested bot from being installed.
+        python3 - <<'PYTHON'
+        import json
+        import os
+        import urllib.request
+
+        api = f"{os.environ['GITHUB_API_URL']}/repos/{os.environ['GITHUB_REPOSITORY']}"
+        url = f"{api}/actions/workflows/deploy.yml/runs?branch=master&event=push&per_page=1"
+        request = urllib.request.Request(url, headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}"})
+        with urllib.request.urlopen(request, timeout=20) as response:
+            latest = json.load(response)["workflow_runs"][0]
+        if latest["head_sha"] == os.environ["GITHUB_SHA"]:
+            with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                print("install=true", file=output)
+        else:
+            print(f"Skipping superseded deployment. Latest push is {latest['head_sha']}")
+        PYTHON
+    - name: Install and restart telegram-go-chatbot service
+      if: steps.latest.outputs.install == 'true'
+      run: |
+        sudo cp -fu telegram-go-chatbot /home/telegram/bot/
         sudo systemctl restart telegram-go-chatbot
         if [ -n "${CHAT_CHANNELS_SEED_DIR:-}" ]; then
           for attempt in $(seq 1 30); do
