@@ -1,9 +1,11 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"time"
 )
@@ -25,15 +27,18 @@ func httpClient() *http.Client {
 	}
 }
 
-func DownloadFile(filepath string, url string) (err error) {
+func DownloadFile(filepath string, rawURL string) (err error) {
 	out, err := os.Create(filepath)
 	if err != nil {
 		return err
 	}
 	defer out.Close()
 
-	resp, err := httpClient().Get(url)
+	resp, err := httpClient().Get(rawURL)
 	if err != nil {
+		if urlErr, ok := errors.AsType[*url.Error](err); ok {
+			urlErr.URL = redactToken(urlErr.URL)
+		}
 		return err
 	}
 	defer resp.Body.Close()

@@ -445,14 +445,18 @@ func TestDispatcherErrorRedactsToken(t *testing.T) {
 	bot, client := setupTestEnv(t)
 	Config.Token = "123456:TESTTOKEN"
 	var logs bytes.Buffer
-	Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	Logger = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	dispatcher := newBotDispatcher()
+	target := path.Join(t.TempDir(), "photo.jpg")
 	dispatcher.AddHandler(handlers.NewCommand("fail", func(*gotgbot.Bot, *ext.Context) error {
-		return fmt.Errorf("Get \"https://api.telegram.org/file/bot%v/photo.jpg\": timeout", Config.Token)
+		return DownloadFile(target, "http://127.0.0.1:1/file/bot"+Config.Token+"/photo.jpg")
 	}))
 
 	processTestUpdate(t, dispatcher, bot, &gotgbot.Update{Message: testMessage("/fail", testUser(42))})
 
+	if !strings.Contains(logs.String(), "Handler returned error") {
+		t.Fatalf("dispatcher logged %q, want its debug record of the handler error", logs.String())
+	}
 	if strings.Contains(logs.String(), "TESTTOKEN") || !strings.Contains(logs.String(), "/file/botTOKEN/photo.jpg") {
 		t.Errorf("dispatcher logged %q, want the token replaced with TOKEN", logs.String())
 	}
