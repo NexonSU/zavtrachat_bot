@@ -17,7 +17,7 @@ func DebugUser(bot *gotgbot.Bot, context *ext.Context) error {
 	if err != nil {
 		return err
 	}
-	user, err := FindUserInMessage(*context.Message)
+	user, err := FindCommandTarget(*context.Message, context.Args())
 	if err != nil {
 		return err
 	}

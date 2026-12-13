@@ -182,6 +182,22 @@ func TestMute(t *testing.T) {
 	if got := muteSeconds(t, 777); got != 2*86400+600 {
 		t.Errorf("Mute (arg+time): mute seconds = %d, want 173400", got)
 	}
+
+	seedUser(86400000, "bystander", "Прохожий")
+	client.Calls = nil
+	if err := Mute(bot, testContext(bot, "/mute @missing 86400000", testUser(100))); err == nil {
+		t.Error("Mute (unknown name + time): err = nil, want the not-found error")
+	}
+	if calls := client.callsFor("restrictChatMember"); len(calls) != 0 {
+		t.Errorf("Mute (unknown name + time) restricted %v, want nobody", calls)
+	}
+	client.Calls = nil
+	if err := Kick(bot, testContext(bot, "/kick @missing 86400000", testUser(100))); err == nil {
+		t.Error("Kick (unknown name + extra word): err = nil, want the not-found error")
+	}
+	if calls := client.callsFor("banChatMember"); len(calls) != 0 {
+		t.Errorf("Kick (unknown name + extra word) banned %v, want nobody", calls)
+	}
 }
 
 func TestUnban(t *testing.T) {

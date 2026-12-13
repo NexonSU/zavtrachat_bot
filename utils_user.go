@@ -3,6 +3,7 @@ package main
 // User names, mentions, the admin lists and the user lookup by mention, reply, username or id.
 
 import (
+	"errors"
 	"fmt"
 	"html"
 	"slices"
@@ -52,27 +53,43 @@ func RestrictionTimeMessage(seconds int64) string {
 	return message
 }
 
-func FindUserInMessage(message gotgbot.Message) (gotgbot.User, error) {
-	var user gotgbot.User
-	var err error
+func mentionedOrRepliedUser(message gotgbot.Message) (gotgbot.User, bool) {
 	for _, entity := range message.Entities {
 		if entity.Type == "text_mention" && entity.User != nil {
-			return *entity.User, err
+			return *entity.User, true
 		}
 	}
 	if message.ReplyToMessage != nil && message.ReplyToMessage.From != nil {
-		return *message.ReplyToMessage.From, nil
-	} else {
-		for arg := range strings.SplitSeq(message.Text, " ") {
-			user, err = GetUserFromDB(arg)
-			if err != nil {
-				continue
-			} else {
-				return user, err
-			}
-		}
-		return user, fmt.Errorf("пользователь не найден в сообщении")
+		return *message.ReplyToMessage.From, true
 	}
+	return gotgbot.User{}, false
+}
+
+func FindUserInMessage(message gotgbot.Message) (gotgbot.User, error) {
+	if user, ok := mentionedOrRepliedUser(message); ok {
+		return user, nil
+	}
+	var user gotgbot.User
+	var err error
+	for arg := range strings.SplitSeq(message.Text, " ") {
+		user, err = GetUserFromDB(arg)
+		if err == nil {
+			return user, nil
+		}
+	}
+	return user, fmt.Errorf("пользователь не найден в сообщении")
+}
+
+func FindCommandTarget(message gotgbot.Message, args []string) (gotgbot.User, error) {
+	if user, ok := mentionedOrRepliedUser(message); ok {
+		return user, nil
+	}
+	if len(args) >= 2 {
+		if user, err := GetUserFromDB(args[1]); err == nil {
+			return user, nil
+		}
+	}
+	return gotgbot.User{}, errors.New("пользователь не найден в сообщении")
 }
 
 func GetUserFromDB(findstring string) (gotgbot.User, error) {

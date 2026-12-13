@@ -25,7 +25,7 @@ func warnUserAt(bot *gotgbot.Bot, context *ext.Context, now time.Time) error {
 	if (context.Message.ReplyToMessage == nil && len(context.Args()) != 2) || (context.Message.ReplyToMessage != nil && len(context.Args()) != 1) {
 		return Reply("Пример использования: <code>/warn {ID или никнейм}</code>\nИли отправь в ответ на какое-либо сообщение <code>/warn</code>", *context)
 	}
-	target, err := FindUserInMessage(*context.Message)
+	target, err := FindCommandTarget(*context.Message, context.Args())
 	if err != nil {
 		return err
 	}

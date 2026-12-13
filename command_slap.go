@@ -14,7 +14,7 @@ func Slap(bot *gotgbot.Bot, context *ext.Context) error {
 	if IsAdminOrModer(context.Message.From.Id) {
 		action = "дал отцовского леща"
 	}
-	target, err := FindUserInMessage(*context.Message)
+	target, err := FindCommandTarget(*context.Message, context.Args())
 	if err != nil {
 		return err
 	}

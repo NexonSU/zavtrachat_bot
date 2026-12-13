@@ -18,7 +18,7 @@ func Ban(bot *gotgbot.Bot, context *ext.Context) error {
 	if (context.Message.ReplyToMessage == nil && len(context.Args()) == 1) || (context.Message.ReplyToMessage != nil && len(context.Args()) > 2) {
 		return Reply("Пример использования: <code>/ban {ID или никнейм}</code>\nИли отправь в ответ на какое-либо сообщение <code>/ban</code>\nЕсли нужно забанить на время, то добавь время в секундах через пробел.", *context)
 	}
-	target, err := FindUserInMessage(*context.Message)
+	target, err := FindCommandTarget(*context.Message, context.Args())
 	// The duration may only come after the target: when replying, the target is
 	// the replied-to message (so args[1] can be the time); when using arguments,
 	// args[1] is the target lookup and args[2] the time.
