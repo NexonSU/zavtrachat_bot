@@ -442,28 +442,52 @@ func TestErrorReporting(t *testing.T) {
 }
 
 func TestDispatcherErrorRedactsToken(t *testing.T) {
-	bot, client := setupTestEnv(t)
-	Config.Token = "123456:TESTTOKEN"
-	var logs bytes.Buffer
-	Logger = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	dispatcher := newBotDispatcher()
-	target := path.Join(t.TempDir(), "photo.jpg")
-	dispatcher.AddHandler(handlers.NewCommand("fail", func(*gotgbot.Bot, *ext.Context) error {
-		return DownloadFile(target, "http://127.0.0.1:1/file/bot"+Config.Token+"/photo.jpg")
-	}))
-
-	processTestUpdate(t, dispatcher, bot, &gotgbot.Update{Message: testMessage("/fail", testUser(42))})
-
-	if !strings.Contains(logs.String(), "Handler returned error") {
-		t.Fatalf("dispatcher logged %q, want its debug record of the handler error", logs.String())
+	tests := []struct {
+		name string
+		fail func(target string) error
+		want string
+	}{
+		{
+			name: "failed file download",
+			fail: func(target string) error {
+				return DownloadFile(target, "http://127.0.0.1:1/file/bot"+Config.Token+"/photo.jpg")
+			},
+			want: "/file/botTOKEN/photo.jpg",
+		},
+		{
+			name: "local Bot API path",
+			fail: func(string) error {
+				return fmt.Errorf("open /var/lib/telegram-bot-api/%v/photos/file_1.jpg: no such file or directory", Config.Token)
+			},
+			want: "/var/lib/telegram-bot-api/TOKEN/photos/file_1.jpg",
+		},
 	}
-	if strings.Contains(logs.String(), "TESTTOKEN") || !strings.Contains(logs.String(), "/file/botTOKEN/photo.jpg") {
-		t.Errorf("dispatcher logged %q, want the token replaced with TOKEN", logs.String())
-	}
-	for _, text := range client.sentTexts() {
-		if strings.Contains(text, "TESTTOKEN") {
-			t.Errorf("dispatcher replied %q, want no token", text)
-		}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			bot, client := setupTestEnv(t)
+			Config.Token = "123456:TESTTOKEN"
+			var logs bytes.Buffer
+			Logger = newRedactingLogger(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			dispatcher := newBotDispatcher()
+			target := path.Join(t.TempDir(), "photo.jpg")
+			dispatcher.AddHandler(handlers.NewCommand("fail", func(*gotgbot.Bot, *ext.Context) error {
+				return tt.fail(target)
+			}))
+
+			processTestUpdate(t, dispatcher, bot, &gotgbot.Update{Message: testMessage("/fail", testUser(42))})
+
+			if !strings.Contains(logs.String(), "Handler returned error") {
+				t.Fatalf("dispatcher logged %q, want its debug record of the handler error", logs.String())
+			}
+			if strings.Contains(logs.String(), "TESTTOKEN") || !strings.Contains(logs.String(), tt.want) {
+				t.Errorf("dispatcher logged %q, want the token replaced with TOKEN", logs.String())
+			}
+			for _, text := range client.sentTexts() {
+				if strings.Contains(text, "TESTTOKEN") {
+					t.Errorf("dispatcher replied %q, want no token", text)
+				}
+			}
+		})
 	}
 }
 
