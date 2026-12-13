@@ -368,6 +368,11 @@ func TestBirthdayPostgresConcurrentDeliveryAndRegistration(t *testing.T) {
 	if added != 1 {
 		t.Fatal("duplicate registrations", added)
 	}
+	// Time the delivery lock, not the initial decoding of ten PNGs under -race.
+	// This test must also work in isolation, before any other birthday test.
+	if _, err := loadBirthdayBackgrounds(); err != nil {
+		t.Fatal(err)
+	}
 	entered, release := make(chan struct{}), make(chan struct{})
 	c.Observe = func(method string, _ map[string]any) {
 		if method == "sendPhoto" {
@@ -379,6 +384,8 @@ func TestBirthdayPostgresConcurrentDeliveryAndRegistration(t *testing.T) {
 	go func() { first <- sendDueBirthdays(bot, db, Config.Chat, birthdayNow()) }()
 	select {
 	case <-entered:
+	case err := <-first:
+		t.Fatalf("first worker returned without sending a photo: %v", err)
 	case <-time.After(15 * time.Second):
 		close(release)
 		t.Fatal("first worker did not send")

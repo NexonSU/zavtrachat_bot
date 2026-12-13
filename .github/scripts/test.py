@@ -7,10 +7,11 @@ from collections import Counter
 from pathlib import Path
 
 
-# Each process has its own Bot, DB and Config globals. Keep PostgreSQL and
-# media tests together. New test names automatically fall into the last group.
+# Processes isolate the Bot, DB and Config globals. Keep all birthday tests
+# together so they share the ten decoded backgrounds. PostgreSQL tests use
+# private schemas. Unmatched names automatically run in the last group.
 QUOTES = "Quote"
-CARDS = "Nishev|Birthday(Render|Scheduler|Admin)|SelfReply"
+CARDS = "Nishev|Birthday"
 GROUPS = {
     "quotes": f"-run=^Test({QUOTES})",
     "cards": f"-run=^Test({CARDS})",
