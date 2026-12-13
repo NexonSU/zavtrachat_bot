@@ -58,11 +58,11 @@ func woofWithAPI(bot *gotgbot.Bot, ctx *ext.Context, api *tg.Client, protoCtx co
 	}
 	//search and download gif
 	for _, mc := range channelMessages.Messages {
-		if reflect.TypeOf(mc) != reflect.TypeOf(&tg.Message{}) {
+		if reflect.TypeOf(mc) != reflect.TypeFor[*tg.Message]() {
 			continue
 		}
 		messageMediaClass, check := mc.(*tg.Message).GetMedia()
-		if check && reflect.TypeOf(messageMediaClass) == reflect.TypeOf(&tg.MessageMediaDocument{}) {
+		if check && reflect.TypeOf(messageMediaClass) == reflect.TypeFor[*tg.MessageMediaDocument]() {
 			document, check := messageMediaClass.(*tg.MessageMediaDocument).GetDocument()
 			if !check {
 				continue

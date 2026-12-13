@@ -59,14 +59,14 @@ func memeWithAPI(bot *gotgbot.Bot, ctx *ext.Context, api *tg.Client, protoCtx co
 	}
 	//search and download meme
 	for _, mc := range channelMessages.Messages {
-		if reflect.TypeOf(mc) != reflect.TypeOf(&tg.Message{}) {
+		if reflect.TypeOf(mc) != reflect.TypeFor[*tg.Message]() {
 			continue
 		}
 		messageMediaClass, check := mc.(*tg.Message).GetMedia()
 		if !check {
 			continue
 		}
-		if reflect.TypeOf(messageMediaClass) == reflect.TypeOf(&tg.MessageMediaDocument{}) {
+		if reflect.TypeOf(messageMediaClass) == reflect.TypeFor[*tg.MessageMediaDocument]() {
 			document, check := messageMediaClass.(*tg.MessageMediaDocument).GetDocument()
 			if !check {
 				continue
@@ -97,7 +97,7 @@ func memeWithAPI(bot *gotgbot.Bot, ctx *ext.Context, api *tg.Client, protoCtx co
 				_, err = bot.SendPhoto(ctx.Message.Chat.Id, gotgbot.InputFileByReader(filename, &buf), &gotgbot.SendPhotoOpts{ParseMode: gotgbot.ParseModeHTML, ReplyParameters: &gotgbot.ReplyParameters{MessageId: ctx.Message.MessageId}})
 			}
 			return err
-		} else if reflect.TypeOf(messageMediaClass) == reflect.TypeOf(&tg.MessageMediaPhoto{}) {
+		} else if reflect.TypeOf(messageMediaClass) == reflect.TypeFor[*tg.MessageMediaPhoto]() {
 			photo, check := messageMediaClass.(*tg.MessageMediaPhoto).GetPhoto()
 			if !check {
 				continue

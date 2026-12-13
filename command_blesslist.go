@@ -108,15 +108,16 @@ func showBlessListPage(bot *gotgbot.Bot, view blessListView, page int) error {
 	}
 	view.page, view.texts, view.confirm = page, nil, false
 	token := rand.Text()
-	text := fmt.Sprintf("<b>Фразы блесса — %d</b>\nСтраница %d из %d.\nОбщий набор для /blessing, /kill, /shotgun, /megamlem и их аналогов.\n", total, page+1, pages)
+	var text strings.Builder
+	fmt.Fprintf(&text, "<b>Фразы блесса — %d</b>\nСтраница %d из %d.\nОбщий набор для /blessing, /kill, /shotgun, /megamlem и их аналогов.\n", total, page+1, pages)
 	var buttons [][]gotgbot.InlineKeyboardButton
 	for i, phrase := range phrases {
 		view.texts = append(view.texts, phrase.Text)
-		text += fmt.Sprintf("\n<b>%d.</b> %s\n", page*blessListPageSize+i+1, html.EscapeString(blessListPreview(phrase.Text)))
+		fmt.Fprintf(&text, "\n<b>%d.</b> %s\n", page*blessListPageSize+i+1, html.EscapeString(blessListPreview(phrase.Text)))
 		buttons = append(buttons, []gotgbot.InlineKeyboardButton{blessListButton(token, fmt.Sprintf("Удалить №%d", page*blessListPageSize+i+1), fmt.Sprintf("ask:%d", i))})
 	}
 	if len(phrases) == 0 {
-		text += "\nФраз пока нет. Добавить: /addbless текст"
+		text.WriteString("\nФраз пока нет. Добавить: /addbless текст")
 	}
 	var navigation []gotgbot.InlineKeyboardButton
 	if page > 0 {
@@ -128,7 +129,7 @@ func showBlessListPage(bot *gotgbot.Bot, view blessListView, page int) error {
 	if len(navigation) > 0 {
 		buttons = append(buttons, navigation)
 	}
-	return showBlessListView(bot, token, view, text, buttons)
+	return showBlessListView(bot, token, view, text.String(), buttons)
 }
 
 func showBlessListView(bot *gotgbot.Bot, token string, view blessListView, text string, buttons [][]gotgbot.InlineKeyboardButton) error {

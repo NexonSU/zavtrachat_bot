@@ -45,9 +45,8 @@ func TestPhraseImportUpdatesExistingRowsOnce(t *testing.T) {
 	if err := DB.Create(&Bless{Text: " тестовая фраза"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := DB.Create(&Salvation{Text: "тестовое спасение", PhraseVariants: PhraseVariants{
-		Male: "тестовое спасение", Female: "ручная правка",
-	}}).Error; err != nil {
+	if err := DB.Create(&Salvation{Text: "тестовое спасение",
+		Male: "тестовое спасение", Female: "ручная правка"}).Error; err != nil {
 		t.Fatal(err)
 	}
 	data := []byte(`{"blessings":[{"male":" тестовая фраза","female":" проверенная форма"},{"male":"нет записи","female":"не создавать"}],"salvations":[{"male":"тестовое спасение","female":"не перезаписывать"}]}`)

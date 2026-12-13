@@ -2,10 +2,10 @@ package main
 
 import (
 	"bytes"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"html"
-	"math/rand"
 	"os/exec"
 	"strings"
 	"sync"
@@ -26,8 +26,7 @@ func newBotDispatcher() *ext.Dispatcher {
 			}
 			text := "Ошибка: " + html.EscapeString(safeError) + "\n\n" + details
 			var reportErr error
-			var privateQuote *quotePrivateError
-			if errors.As(err, &privateQuote) {
+			if _, ok := errors.AsType[*quotePrivateError](err); ok {
 				reportErr = sendZBHelp(bot, context, text)
 			} else if context.Message != nil {
 				reportErr = Reply(text, *context)
@@ -84,12 +83,7 @@ func BotInit() error {
 		connectionType = "webhook"
 		// Start the webhook server. We start the server before we set the webhook itself, so that when telegram starts
 		// sending updates, the server is already ready.
-		wsl := []rune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
-		wss := make([]rune, 26)
-		for i := range wss {
-			wss[i] = wsl[rand.Intn(len(wsl))]
-		}
-		webhookSecret := string(wss)
+		webhookSecret := rand.Text()
 
 		// The bot's urlPath can be anything. Here, we use "custom-path/<TOKEN>" as an example.
 		// It can be a good idea for the urlPath to contain the bot token, as that makes it very difficult for outside

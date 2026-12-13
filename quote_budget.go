@@ -21,7 +21,7 @@ func reserveCard(now time.Time, table string, limit int) (int, int64, error) {
 	column := clause.Column{Table: table, Name: "used"}
 	result := DB.Table(table).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "hour"}},
-		DoUpdates: clause.Assignments(map[string]interface{}{"used": gorm.Expr("? + 1", column)}),
+		DoUpdates: clause.Assignments(map[string]any{"used": gorm.Expr("? + 1", column)}),
 		Where:     clause.Where{Exprs: []clause.Expression{clause.Lt{Column: column, Value: limit}}},
 	}, clause.Returning{}).Create(&row)
 	if result.Error != nil {

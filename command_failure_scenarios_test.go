@@ -31,13 +31,11 @@ func TestWarningsConcurrentAndPartialFailures(t *testing.T) {
 		start := make(chan struct{})
 		errs := make(chan error, 2)
 		var wg sync.WaitGroup
-		for i := 0; i < 2; i++ {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+		for range 2 {
+			wg.Go(func() {
 				<-start
 				errs <- WarnUser(bot, testReplyContext(bot, "/warn", testUser(100), testMessage("target", testUser(42))))
-			}()
+			})
 		}
 		close(start)
 		wg.Wait()
@@ -195,17 +193,15 @@ func TestAtomicDuelistCountersPreserveOtherFields(t *testing.T) {
 	DB.Create(&Duelist{UserID: 42, Deaths: 7, Kills: 9})
 	errs := make(chan error, 40)
 	var wg sync.WaitGroup
-	for i := 0; i < 40; i++ {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
+	for i := range 40 {
+		wg.Go(func() {
 			column := "deaths"
 			if i%2 == 0 {
 				column = "kills"
 			}
 			_, err := addDuelistCounter(42, column)
 			errs <- err
-		}(i)
+		})
 	}
 	wg.Wait()
 	close(errs)

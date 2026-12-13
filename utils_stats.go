@@ -98,7 +98,7 @@ func messageWordStats(text string, dayTimestamp int64) ([]Stats, error) {
 	text = strings.ToLower(onlyWords.ReplaceAllString(text, ""))
 	counts := make(map[string]int64)
 	var words []string
-	for _, word := range strings.Split(text, " ") {
+	for word := range strings.SplitSeq(text, " ") {
 		if word == "" {
 			continue
 		}

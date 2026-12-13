@@ -34,9 +34,7 @@ func Anekdot(bot *gotgbot.Bot, context *ext.Context) error {
 	if err != nil {
 		return err
 	}
-	defer func(Body io.ReadCloser) {
-		Body.Close()
-	}(httpResponse.Body)
+	defer httpResponse.Body.Close()
 	html, err := io.ReadAll(httpResponse.Body)
 	if err != nil {
 		return err

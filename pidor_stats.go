@@ -2,6 +2,7 @@ package main
 
 import (
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -33,7 +34,8 @@ func Pidorstats(bot *gotgbot.Bot, context *ext.Context) error {
 			year = argYear
 		}
 	}
-	var pidorall = "Топ-10 пидоров за " + strconv.Itoa(year) + " год:\n\n"
+	var pidorall strings.Builder
+	pidorall.WriteString("Топ-10 пидоров за " + strconv.Itoa(year) + " год:\n\n")
 	result, err := DB.Select("username, COUNT(*) as count").Table("pidor_stats, pidor_lists").Where("pidor_stats.user_id=pidor_lists.id").Where("date BETWEEN ? AND ?", time.Date(year, 1, 1, 0, 0, 0, 0, time.Local), time.Date(year+1, 1, 1, 0, 0, 0, 0, time.Local)).Group("user_id").Order("count DESC").Limit(10).Rows()
 	if err != nil {
 		return err
@@ -45,10 +47,10 @@ func Pidorstats(bot *gotgbot.Bot, context *ext.Context) error {
 			return err
 		}
 		i++
-		pidorall += prt.Sprintf("%v. %v - %d %v\n", i, username, count, ruPlural(count, "раз", "раза", "раз"))
+		pidorall.WriteString(prt.Sprintf("%v. %v - %d %v\n", i, username, count, ruPlural(count, "раз", "раза", "раз")))
 	}
 	DB.Model(PidorList{}).Count(&count)
-	pidorall += prt.Sprintf("\nВсего участников — %d", count)
-	_, err = context.Message.Reply(bot, pidorall, &gotgbot.SendMessageOpts{ParseMode: gotgbot.ParseModeHTML})
+	pidorall.WriteString(prt.Sprintf("\nВсего участников — %d", count))
+	_, err = context.Message.Reply(bot, pidorall.String(), &gotgbot.SendMessageOpts{ParseMode: gotgbot.ParseModeHTML})
 	return err
 }

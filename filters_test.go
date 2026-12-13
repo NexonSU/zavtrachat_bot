@@ -309,7 +309,7 @@ func TestGlobalMiddlewareAntispam(t *testing.T) {
 
 	// The counter is the number of earlier messages in the window, so the
 	// threshold is crossed by the message after the last one counted.
-	for i := 0; i < Config.AntiSpamCount; i++ {
+	for i := range Config.AntiSpamCount {
 		if err := m.HandleUpdate(bot, testContext(bot, "привет", testUser(42))); err != nil {
 			t.Fatalf("HandleUpdate (%d): %v", i, err)
 		}
@@ -341,7 +341,7 @@ func TestGlobalMiddlewareAntispam(t *testing.T) {
 
 	// The report is throttled: the next burst within 10 seconds is silent.
 	client.Calls = nil
-	for i := 0; i < Config.AntiSpamCount; i++ {
+	for range Config.AntiSpamCount {
 		if err := m.HandleUpdate(bot, testContext(bot, "привет", testUser(42))); err != nil {
 			t.Fatalf("HandleUpdate (throttle): %v", err)
 		}

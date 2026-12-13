@@ -167,12 +167,10 @@ func TestSaveToPMAlbumSnapshot(t *testing.T) {
 			return
 		}
 		done := make(chan struct{})
-		writer.Add(1)
-		go func() {
-			defer writer.Done()
+		writer.Go(func() {
 			CacheAlbumId(bot, update)
 			close(done)
-		}()
+		})
 		select {
 		case <-done:
 		case <-time.After(2 * time.Second):
@@ -254,17 +252,15 @@ func TestSaveToPMConcurrentAlbumUpdates(t *testing.T) {
 	client.setResult("copyMessages", json.RawMessage(`[{"message_id":999}]`))
 	// Separate keys exercise concurrent map writes; the shared album also gains
 	// its remaining messages while multiple users request sorted snapshots.
-	for i := 0; i < 64; i++ {
+	for i := range 64 {
 		seedPMAlbum(t, fmt.Sprintf("pm-background-%d", i), nil)
 	}
 	start := make(chan struct{})
 	errs := make(chan error, 128)
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		<-start
-		for i := 0; i < 64; i++ {
+		for i := range 64 {
 			ctx := pmAlbumContext(bot, fmt.Sprintf("pm-background-%d", i))
 			ctx.EffectiveMessage.MediaGroupId = ctx.EffectiveMessage.ReplyToMessage.MediaGroupId
 			CacheAlbumId(bot, ctx)
@@ -276,18 +272,16 @@ func TestSaveToPMConcurrentAlbumUpdates(t *testing.T) {
 			}
 			runtime.Gosched()
 		}
-	}()
-	for i := 0; i < 32; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	})
+	for range 32 {
+		wg.Go(func() {
 			<-start
-			for j := 0; j < 4; j++ {
+			for range 4 {
 				if err := SaveToPM(bot, pmAlbumContext(bot, group)); err != nil {
 					errs <- err
 				}
 			}
-		}()
+		})
 	}
 	close(start)
 	wg.Wait()

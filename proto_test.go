@@ -77,23 +77,19 @@ func TestMtprotoAPIAccessorConcurrent(t *testing.T) {
 	t.Cleanup(func() { setGoTGProtoClient(oldClient, oldCtx) })
 
 	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for j := 0; j < 50; j++ {
+	for range 8 {
+		wg.Go(func() {
+			for range 50 {
 				mtprotoAPI()
 			}
-		}()
+		})
 	}
-	for i := 0; i < 4; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for j := 0; j < 50; j++ {
+	for range 4 {
+		wg.Go(func() {
+			for range 50 {
 				setGoTGProtoClient(nil, nil)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 }

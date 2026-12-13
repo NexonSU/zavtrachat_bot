@@ -14,7 +14,7 @@ func TestRandom(bot *gotgbot.Bot, context *ext.Context) error {
 	}
 	text := "1000xRandInt(0, 9):\n"
 	numbers := [10]int{}
-	for i := 0; i < 1000; i++ {
+	for range 1000 {
 		numbers[RandInt(0, 9)] += 1
 	}
 	for number, count := range numbers {

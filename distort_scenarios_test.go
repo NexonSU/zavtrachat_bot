@@ -135,7 +135,7 @@ func TestDistortRemotePhoto(t *testing.T) {
 				r.Header.Set("X-Media-Transport", "configured")
 				return transport.RoundTrip(r)
 			})
-			bot := &gotgbot.Bot{User: gotgbot.User{Id: 1}, Token: "TESTTOKEN", BotClient: &gotgbot.BaseBotClient{
+			bot := &gotgbot.Bot{Id: 1, Token: "TESTTOKEN", BotClient: &gotgbot.BaseBotClient{
 				Client: client, DefaultRequestOpts: &gotgbot.RequestOpts{APIURL: server.URL},
 			}}
 			Bot = bot

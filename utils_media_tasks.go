@@ -127,7 +127,7 @@ func runMediaDownload(ctx context.Context, builder *ytdlp.Command, link string) 
 		return nil, fmt.Errorf("yt-dlp: %w", err)
 	}
 	var infos []*ytdlp.ExtractedInfo
-	for _, line := range bytes.Split(stdout.Bytes(), []byte{'\n'}) {
+	for line := range bytes.SplitSeq(stdout.Bytes(), []byte{'\n'}) {
 		if !json.Valid(line) {
 			continue
 		}

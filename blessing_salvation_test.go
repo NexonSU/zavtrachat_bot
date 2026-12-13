@@ -11,7 +11,7 @@ func TestBlessingSalvationOutcomes(t *testing.T) {
 	bot, client := setupTestEnv(t)
 	DB.Create(&Salvation{Text: "отскочил от катамари"})
 	// Exercise the entire 0..99 domain rather than a flaky random sample.
-	for roll := 0; roll < 100; roll++ {
+	for roll := range 100 {
 		resetSuicideState()
 		if err := blessingWithSalvationRoll(bot, testContext(bot, "/blessing", testUser(42)), func() int { return roll }); err != nil {
 			t.Fatal(err)

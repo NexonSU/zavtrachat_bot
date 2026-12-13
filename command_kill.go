@@ -21,7 +21,7 @@ func Kill(bot *gotgbot.Bot, context *ext.Context) error {
 	// If no plural rule matched it will be ignored and processed as usual formatting
 	prt := message.NewPrinter(language.Russian)
 
-	command := strings.Split(strings.Split(context.Message.Text, "@")[0], " ")[0]
+	command, _, _ := strings.Cut(strings.Split(context.Message.Text, "@")[0], " ")
 	if (context.Message.ReplyToMessage == nil && len(context.Args()) != 2) || (context.Message.ReplyToMessage != nil && len(context.Args()) != 1) {
 		return Reply(prt.Sprintf("Пример использования: <code>%v {ID или никнейм}</code>\nИли отправь в ответ на какое-либо сообщение <code>%v</code>", command, command), *context)
 	}

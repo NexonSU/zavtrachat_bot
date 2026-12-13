@@ -274,7 +274,7 @@ func Distort(bot *gotgbot.Bot, context *ext.Context) error {
 	}
 
 	workCtx := jobCtx
-	pool := tunny.NewFunc(max(1, runtime.NumCPU()-1), func(payload interface{}) interface{} {
+	pool := tunny.NewFunc(max(1, runtime.NumCPU()-1), func(payload any) any {
 		args := payload.([]string)
 		return runMediaCommand(workCtx, exec.CommandContext(workCtx, args[0], args[1:]...))
 	})

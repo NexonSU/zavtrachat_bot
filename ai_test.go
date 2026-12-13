@@ -460,9 +460,7 @@ func TestGetImageForLLMConcurrentSameFile(t *testing.T) {
 	errs := make([]error, runs)
 	var wg sync.WaitGroup
 	for i := range errs {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
+		wg.Go(func() {
 			b64, mimeType, err := getImageForLLM(msg)
 			if err != nil {
 				errs[i] = err
@@ -476,7 +474,7 @@ func TestGetImageForLLMConcurrentSameFile(t *testing.T) {
 			if err != nil || string(decoded) != string(data) {
 				errs[i] = fmt.Errorf("decoded %d bytes, want the bytes of the photo", len(decoded))
 			}
-		}(i)
+		})
 	}
 	wg.Wait()
 

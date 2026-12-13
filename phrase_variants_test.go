@@ -41,8 +41,8 @@ func TestBlessingUsesVictimGender(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := DB.Create(&Salvation{
-		Text:           "выжил",
-		PhraseVariants: PhraseVariants{Male: "выжил", Female: "выжила"},
+		Text: "выжил",
+		Male: "выжил", Female: "выжила",
 	}).Error; err != nil {
 		t.Fatal(err)
 	}

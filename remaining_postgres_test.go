@@ -153,16 +153,14 @@ func TestPostgresConcurrentGameCommands(t *testing.T) {
 	DB.Create(&Bless{Text: "да"})
 	var wg sync.WaitGroup
 	errors := make(chan error, 24)
-	for i := 0; i < 24; i++ {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
+	for i := range 24 {
+		wg.Go(func() {
 			if i%2 == 0 {
 				errors <- Kill(bot, testReplyContext(bot, "/kill", testUser(100), testMessage("target", testUser(42))))
 			} else {
 				errors <- blessingWithSalvationRoll(bot, testContext(bot, "/blessing", testUser(42)), func() int { return 99 })
 			}
-		}(i)
+		})
 	}
 	wg.Wait()
 	close(errors)
@@ -182,12 +180,10 @@ func TestPostgresConcurrentGameCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	warnErrors := make(chan error, 2)
-	for i := 0; i < 2; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 2 {
+		wg.Go(func() {
 			warnErrors <- WarnUser(bot, testReplyContext(bot, "/warn", testUser(100), testMessage("target", testUser(42))))
-		}()
+		})
 	}
 	wg.Wait()
 	close(warnErrors)

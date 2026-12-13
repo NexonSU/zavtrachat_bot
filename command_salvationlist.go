@@ -108,15 +108,16 @@ func showSalvationListPage(bot *gotgbot.Bot, view salvationListView, page int) e
 	}
 	view.page, view.texts, view.confirm = page, nil, false
 	token := rand.Text()
-	text := fmt.Sprintf("<b>Фразы спасения — %d</b>\nСтраница %d из %d.\nСообщения для спасения при блессинге.\n", total, page+1, pages)
+	var text strings.Builder
+	fmt.Fprintf(&text, "<b>Фразы спасения — %d</b>\nСтраница %d из %d.\nСообщения для спасения при блессинге.\n", total, page+1, pages)
 	var buttons [][]gotgbot.InlineKeyboardButton
 	for i, phrase := range phrases {
 		view.texts = append(view.texts, phrase.Text)
-		text += fmt.Sprintf("\n<b>%d.</b> %s\n", page*salvationListPageSize+i+1, html.EscapeString(salvationListPreview(phrase.Text)))
+		fmt.Fprintf(&text, "\n<b>%d.</b> %s\n", page*salvationListPageSize+i+1, html.EscapeString(salvationListPreview(phrase.Text)))
 		buttons = append(buttons, []gotgbot.InlineKeyboardButton{salvationListButton(token, fmt.Sprintf("Удалить №%d", page*salvationListPageSize+i+1), fmt.Sprintf("ask:%d", i))})
 	}
 	if len(phrases) == 0 {
-		text += "\nФраз пока нет. Добавить: /addsalvation текст"
+		text.WriteString("\nФраз пока нет. Добавить: /addsalvation текст")
 	}
 	var navigation []gotgbot.InlineKeyboardButton
 	if page > 0 {
@@ -128,7 +129,7 @@ func showSalvationListPage(bot *gotgbot.Bot, view salvationListView, page int) e
 	if len(navigation) > 0 {
 		buttons = append(buttons, navigation)
 	}
-	return showSalvationListView(bot, token, view, text, buttons)
+	return showSalvationListView(bot, token, view, text.String(), buttons)
 }
 
 func showSalvationListView(bot *gotgbot.Bot, token string, view salvationListView, text string, buttons [][]gotgbot.InlineKeyboardButton) error {

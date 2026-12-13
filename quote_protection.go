@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -50,12 +51,10 @@ func quoteAuthorRestricted(message *gotgbot.Message) (bool, error) {
 		return true, nil
 	}
 	hash := quoteHandleHash(author.Username)
-	for _, protected := range hashes {
-		if hash == protected {
-			row := QuoteProtectedIdentity{UserID: author.Id, HandleHash: hash}
-			err := DB.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "user_id"}}, DoUpdates: clause.AssignmentColumns([]string{"handle_hash"})}).Create(&row).Error
-			return true, err
-		}
+	if slices.Contains(hashes, hash) {
+		row := QuoteProtectedIdentity{UserID: author.Id, HandleHash: hash}
+		err := DB.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "user_id"}}, DoUpdates: clause.AssignmentColumns([]string{"handle_hash"})}).Create(&row).Error
+		return true, err
 	}
 	return false, nil
 }

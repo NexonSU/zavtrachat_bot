@@ -48,10 +48,6 @@ func CheckToolRestrictions(ctx context.Context, name string, arguments string) (
 	return arguments, nil
 }
 
-func toPtr[T any](in T) *T {
-	return &in
-}
-
 func getImageForLLM(message *gotgbot.Message) (string, string, error) {
 	media, err := GetMedia(message)
 	if err != nil {

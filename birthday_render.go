@@ -142,7 +142,7 @@ func renderPortraitCard(name, suffix, caption string, avatar, bg image.Image, av
 func drawBirthdaySparkles(dc *gg.Context) {
 	const cx, cy, radius = 600., 450., 360.
 	// Fresh foreground sparkles, concentrated above and alongside the portrait.
-	for i := 0; i < 38; i++ {
+	for range 38 {
 		x, y := float64(70+rand.IntN(1060)), float64(35+rand.IntN(760))
 		if math.Hypot(x-cx, y-cy) < radius+18 {
 			continue

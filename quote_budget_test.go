@@ -11,7 +11,7 @@ func TestQuoteUnlimitedWithLegacyExhaustedBudget(t *testing.T) {
 	if err := DB.Create(&QuoteBudget{Hour: hour, Used: 7}).Error; err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 8; i++ {
+	for i := range 8 {
 		ctx := testReplyContext(bot, "/quote", testUser(int64(42+i)), testMessage("Хорошая длинная цитата.", testUser(77)))
 		if err := Quote(bot, ctx); err != nil {
 			t.Fatalf("quote %d: %v", i+1, err)

@@ -269,11 +269,9 @@ func TestProtoMediaConcurrentCacheAndCancelledContext(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make(chan error, 8)
 	for range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			errs <- meowWithAPI(bot, testContext(bot, "/meow", testUser(42)), api, context.Background())
-		}()
+		})
 	}
 	wg.Wait()
 	close(errs)

@@ -11,7 +11,7 @@ import (
 func TestSweetExhaustedBudgetIsPrivateAndSeparateFromQuote(t *testing.T) {
 	bot, client := setupTestEnv(t)
 	now := time.Now()
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		left, _, err := reserveCard(now, "sweet_budgets", 5)
 		if err != nil || left != 4-i {
 			t.Fatalf("reservation %d: remaining %d, error %v", i, left, err)

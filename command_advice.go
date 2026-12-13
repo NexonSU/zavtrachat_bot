@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"io"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -19,9 +18,7 @@ func Advice(bot *gotgbot.Bot, context *ext.Context) error {
 	if err != nil {
 		return err
 	}
-	defer func(Body io.ReadCloser) {
-		Body.Close()
-	}(httpResponse.Body)
+	defer httpResponse.Body.Close()
 
 	var advice AdviceResp
 	err = json.NewDecoder(httpResponse.Body).Decode(&advice)

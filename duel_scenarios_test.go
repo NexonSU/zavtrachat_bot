@@ -113,12 +113,10 @@ func TestDuelConcurrentRequestsKeepOneInvitation(t *testing.T) {
 	errs := make(chan error, 16)
 	var wg sync.WaitGroup
 	for range 16 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			<-start
 			errs <- Request(bot, testReplyContext(bot, "/duel", testUser(42), testMessage("target", testUser(777))))
-		}()
+		})
 	}
 	close(start)
 	wg.Wait()
@@ -148,12 +146,10 @@ func TestDuelConcurrentAcceptsAndLateButtons(t *testing.T) {
 	errs := make(chan error, 16)
 	var wg sync.WaitGroup
 	for range 16 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			<-start
 			errs <- acceptDuelWith(bot, ctx, duelRandom(1, 1), noDuelPause)
-		}()
+		})
 	}
 	close(start)
 	wg.Wait()

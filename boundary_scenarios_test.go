@@ -119,7 +119,7 @@ func TestReleasesMalformedCalendarAndDates(t *testing.T) {
 func TestReleaseCalendarLimitAndDuplicateTitles(t *testing.T) {
 	var feed strings.Builder
 	feed.WriteString("BEGIN:VCALENDAR\n")
-	for i := 0; i < 25; i++ {
+	for i := range 25 {
 		fmt.Fprintf(&feed, "BEGIN:VEVENT\nDTSTART:20261026\nSUMMARY:Game %02d\nEND:VEVENT\n", i)
 	}
 	feed.WriteString("END:VCALENDAR\n")

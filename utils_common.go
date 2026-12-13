@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"math/big"
 	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -20,12 +21,7 @@ func RandInt(min int, max int) int {
 }
 
 func StringInSlice(a string, list []string) bool {
-	for _, b := range list {
-		if b == a {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(list, a)
 }
 
 // MarshalOmitEmptyAll converts a struct to JSON, dropping ALL zero-value fields.
@@ -33,7 +29,7 @@ func MarshalOmitEmptyAll(v any) ([]byte, error) {
 	val := reflect.ValueOf(v)
 
 	// Handle pointers
-	if val.Kind() == reflect.Ptr {
+	if val.Kind() == reflect.Pointer {
 		val = val.Elem()
 	}
 
@@ -45,7 +41,7 @@ func MarshalOmitEmptyAll(v any) ([]byte, error) {
 	resultMap := make(map[string]any)
 	t := val.Type()
 
-	for i := 0; i < val.NumField(); i++ {
+	for i := range val.NumField() {
 		fieldVal := val.Field(i)
 		fieldType := t.Field(i)
 
