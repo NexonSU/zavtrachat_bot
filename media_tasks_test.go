@@ -48,7 +48,10 @@ type blockingChatActionClient struct {
 	mu        sync.Mutex
 	actions   []string
 	abandoned int
+	cancelled int
 	inflight  sync.WaitGroup
+	started   chan struct{}
+	startOnce sync.Once
 }
 
 func (c *blockingChatActionClient) RequestWithContext(ctx context.Context, token string, method string, params map[string]any, opts *gotgbot.RequestOpts) (json.RawMessage, error) {
@@ -60,8 +63,12 @@ func (c *blockingChatActionClient) RequestWithContext(ctx context.Context, token
 	c.mu.Lock()
 	c.actions = append(c.actions, fmt.Sprint(params["action"]))
 	c.mu.Unlock()
+	c.startOnce.Do(func() { close(c.started) })
 	select {
 	case <-ctx.Done():
+		c.mu.Lock()
+		c.cancelled++
+		c.mu.Unlock()
 		return nil, ctx.Err()
 	case <-time.After(3 * time.Second):
 		c.mu.Lock()
@@ -91,10 +98,15 @@ func TestMediaCommandsCancelInFlightChatAction(t *testing.T) {
 			}
 			bot, client := setupDistortScenario(t)
 			fakeMediaFile(t, client, ffmpegMedia(t, c.media))
-			blocking := &blockingChatActionClient{fakeBotClient: client}
+			blocking := &blockingChatActionClient{fakeBotClient: client, started: make(chan struct{})}
 			bot.BotClient = blocking
 			if err := c.handler(bot, testReplyContext(bot, c.command, testUser(42), c.reply)); err != nil {
 				t.Fatal(err)
+			}
+			select {
+			case <-blocking.started:
+			case <-time.After(time.Second):
+				t.Fatal("the command never sent a chat action")
 			}
 			finished := make(chan struct{})
 			go func() {
@@ -110,6 +122,9 @@ func TestMediaCommandsCancelInFlightChatAction(t *testing.T) {
 			defer blocking.mu.Unlock()
 			if blocking.abandoned != 0 {
 				t.Fatalf("%d chat action requests were never cancelled", blocking.abandoned)
+			}
+			if len(blocking.actions) == 0 || blocking.cancelled != len(blocking.actions) {
+				t.Fatalf("chat actions = %d, cancelled = %d, want every started action cancelled", len(blocking.actions), blocking.cancelled)
 			}
 			for _, action := range blocking.actions {
 				if action != c.action {

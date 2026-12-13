@@ -242,10 +242,12 @@ func TestSaveToPM(t *testing.T) {
 	albumTarget.MediaGroupId = "test-album"
 	ChatAlbumCache.mu.Lock()
 	ChatAlbumCache.groups["test-album"] = []int64{60, 61}
+	ChatAlbumCache.updated["test-album"] = time.Now()
 	ChatAlbumCache.mu.Unlock()
 	t.Cleanup(func() {
 		ChatAlbumCache.mu.Lock()
 		delete(ChatAlbumCache.groups, "test-album")
+		delete(ChatAlbumCache.updated, "test-album")
 		ChatAlbumCache.mu.Unlock()
 	})
 	client.Results = map[string]json.RawMessage{"copyMessages": json.RawMessage(`[{"message_id":999}]`)}

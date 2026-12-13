@@ -535,7 +535,7 @@ utils_files.go       go:embed стикеров и картинки /megamlem (as
 utils_plural.go      русские числительные (ruPlural)
 media.go             медиа сообщения: тип, файл, где он лежит на диске
 media_ffmpeg.go      FFmpegConvert — конвертация для /convert, /invert, /reverse, /loop
-media_input.go       загрузка входного файла для /distort и /importphraseforms
+media_input.go       загрузка входного файла для /distort, /convert, /invert, /reverse, /loop и /importphraseforms
 command_*.go         команды
 duel_*.go            дуэль: request/accept/stats
 pidor_*.go           игра «Пидор Дня!»

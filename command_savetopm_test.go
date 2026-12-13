@@ -29,6 +29,7 @@ func seedPMAlbum(t *testing.T, group string, ids []int64) {
 	t.Helper()
 	ChatAlbumCache.mu.Lock()
 	ChatAlbumCache.groups[group] = ids
+	ChatAlbumCache.updated[group] = time.Now()
 	ChatAlbumCache.mu.Unlock()
 	t.Cleanup(func() {
 		ChatAlbumCache.mu.Lock()

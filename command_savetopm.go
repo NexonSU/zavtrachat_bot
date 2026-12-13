@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -23,9 +24,7 @@ func SaveToPM(bot *gotgbot.Bot, context *ext.Context) error {
 	var msg *gotgbot.MessageId
 	var msgIds []int64
 	if groupID := context.EffectiveMessage.ReplyToMessage.MediaGroupId; groupID != "" {
-		ChatAlbumCache.mu.Lock()
-		msgIds = slices.Clone(ChatAlbumCache.groups[groupID])
-		ChatAlbumCache.mu.Unlock()
+		msgIds = ChatAlbumCache.get(groupID, time.Now())
 	}
 	if len(msgIds) > 0 {
 		// Sort only this request's snapshot. Incoming album messages and other

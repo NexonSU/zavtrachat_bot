@@ -171,7 +171,6 @@ func TestDownloadLocalSource(t *testing.T) {
 	}
 }
 
-// TestOnReaction covers the reaction -> stats counter handler.
 func TestDownloadCaption(t *testing.T) {
 	entities := regexp.MustCompile(`&(amp|lt|gt|#34|#39);`)
 	tags := strings.NewReplacer("<blockquote expandable>", "", "</blockquote>", "")
@@ -204,6 +203,7 @@ func TestDownloadCaption(t *testing.T) {
 	}
 }
 
+// TestOnReaction covers the reaction -> stats counter handler.
 func TestOnReaction(t *testing.T) {
 	bot, _ := setupTestEnv(t)
 

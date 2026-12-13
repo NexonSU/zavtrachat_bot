@@ -507,7 +507,7 @@ utils_files.go       go:embed of stickers and the /megamlem image (assets/*.png,
 utils_plural.go      Russian numerals (ruPlural)
 media.go             the media of a message: its type, its file, where it is on disk
 media_ffmpeg.go      FFmpegConvert — conversion for /convert, /invert, /reverse, /loop
-media_input.go       input file downloads for /distort and /importphraseforms
+media_input.go       input file downloads for /distort, /convert, /invert, /reverse, /loop and /importphraseforms
 command_*.go         commands
 duel_*.go            duel: request/accept/stats
 pidor_*.go           the "Pidor of the Day!" game

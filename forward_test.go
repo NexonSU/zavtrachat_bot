@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -28,10 +29,18 @@ func stopChannelAlbums(t *testing.T) {
 	})
 }
 
-func channelAlbumPost(text string, id int64, group string) *gotgbot.Message {
-	msg := testMessage(text, nil)
+func channelAlbumPost(caption string, id int64, group string) *gotgbot.Message {
+	msg := testMessage("", nil)
+	msg.Caption = caption
+	msg.Photo = []gotgbot.PhotoSize{{FileId: fmt.Sprintf("photo-%d", id)}}
 	msg.MessageId = id
 	msg.MediaGroupId = group
+	return msg
+}
+
+func channelAlbumLinkPost(id int64, group string) *gotgbot.Message {
+	msg := channelAlbumPost("стрим", id, group)
+	msg.CaptionEntities = []gotgbot.MessageEntity{{Type: "text_link", Offset: 0, Length: 5, Url: "https://twitch.tv/zavtracast/live"}}
 	return msg
 }
 
@@ -46,6 +55,12 @@ func TestForwardChannelAlbumRouting(t *testing.T) {
 			name:   "live caption on the first item only",
 			posts:  []*gotgbot.Message{channelAlbumPost("zavtracast/live альбом", 301, "routing-first"), channelAlbumPost("", 302, "routing-first")},
 			ids:    []int64{301, 302},
+			stream: true,
+		},
+		{
+			name:   "hidden caption link on the first item only",
+			posts:  []*gotgbot.Message{channelAlbumLinkPost(351, "routing-link"), channelAlbumPost("", 352, "routing-link")},
+			ids:    []int64{351, 352},
 			stream: true,
 		},
 		{
@@ -254,5 +269,21 @@ func TestAlbumCacheEviction(t *testing.T) {
 	want := map[string][]int64{"recent": {2, 3}, "new": {4}}
 	if !reflect.DeepEqual(c.groups, want) || len(c.updated) != len(want) {
 		t.Fatalf("groups = %v, updated = %v, want %v", c.groups, c.updated, want)
+	}
+
+	quiet := base.Add(2*albumCacheTTL + time.Second)
+	if got := c.get("new", quiet); !reflect.DeepEqual(got, []int64{4}) {
+		t.Errorf("get(new) within the TTL = %v, want [4]", got)
+	}
+	if got := c.get("recent", quiet); got != nil {
+		t.Errorf("get(recent) after the TTL with no new album = %v, want nil", got)
+	}
+	if _, ok := c.groups["recent"]; ok {
+		t.Error("get left the expired album in the cache")
+	}
+
+	c.add("new", 5, base.Add(3*albumCacheTTL))
+	if got := c.get("new", base.Add(3*albumCacheTTL)); !reflect.DeepEqual(got, []int64{5}) {
+		t.Errorf("redelivery after the TTL extended the stale album: %v, want [5]", got)
 	}
 }

@@ -35,6 +35,10 @@ var ChatAlbumCache = &AlbumCache{
 func (c *AlbumCache) add(groupID string, messageID int64, now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if updated, ok := c.updated[groupID]; ok && now.Sub(updated) > albumCacheTTL {
+		delete(c.updated, groupID)
+		delete(c.groups, groupID)
+	}
 	if _, ok := c.updated[groupID]; !ok {
 		for id, updated := range c.updated {
 			if now.Sub(updated) > albumCacheTTL {
@@ -47,6 +51,21 @@ func (c *AlbumCache) add(groupID string, messageID int64, now time.Time) {
 	if !slices.Contains(c.groups[groupID], messageID) {
 		c.groups[groupID] = append(c.groups[groupID], messageID)
 	}
+}
+
+func (c *AlbumCache) get(groupID string, now time.Time) []int64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	updated, ok := c.updated[groupID]
+	if !ok {
+		return nil
+	}
+	if now.Sub(updated) > albumCacheTTL {
+		delete(c.updated, groupID)
+		delete(c.groups, groupID)
+		return nil
+	}
+	return slices.Clone(c.groups[groupID])
 }
 
 var onlyWords = regexp.MustCompile(`[,.!?]+`)
