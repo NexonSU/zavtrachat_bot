@@ -1,7 +1,5 @@
 github.com/AnimeKaizoku/cacher v1.0.3 h1:foNAmLfY/DXfA4yEy4uP6WK2Ni7JC+s3QhZv72Dn6zs=
 github.com/AnimeKaizoku/cacher v1.0.3/go.mod h1:jw0de/b0K6W7Y3T9rHCMGVKUf6oG7hENNcssxYcZTCc=
-github.com/Jeffail/tunny v0.1.4 h1:chtpdz+nUtaYQeCKlNBg6GycFF/kGVHOr6A3cmzTJXs=
-github.com/Jeffail/tunny v0.1.4/go.mod h1:P8xAx4XQl0xsuhjX1DtfaMDCSuavzdb2rwbd0lk+fvo=
 github.com/NexonSU/go-ytdlp v0.0.0-20260129133802-632315d9ba56 h1:SEgPmVswqEfUfPHdhbYLh+6fuJIY8Vl+C0UxVMjcHjg=
 github.com/NexonSU/go-ytdlp v0.0.0-20260129133802-632315d9ba56/go.mod h1:oDzxNL8hZBVqMUA1uc7a6O8peNJNraX2F2Vf++7QLTU=
 github.com/PaulSonOfLars/gotgbot/v2 v2.0.0-rc.37 h1:0e60L8uN4WXzTP/FpkVzbVpEkhp8EW/l7ilZ80qJQ2s=

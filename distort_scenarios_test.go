@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -258,20 +259,40 @@ func TestDistortCorruptMediaAndMissingVideoTrack(t *testing.T) {
 }
 
 func TestDistortFrameLimit(t *testing.T) {
-	bot, client := setupDistortScenario(t)
-	requireMediaTool(t, "ffmpeg")
-	requireMediaTool(t, "ffprobe")
-	client.setMemberStatus(42, "member")
-	input := filepath.Join(t.TempDir(), "manyframes.mp4")
-	if output, err := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "fatal", "-f", "lavfi", "-i", "testsrc=duration=1:size=16x16:rate=1001", "-an", "-y", input).CombinedOutput(); err != nil {
-		t.Fatalf("frame-limit fixture: %v\n%s", err, output)
+	for _, container := range []string{"mp4", "mkv"} {
+		t.Run(container, func(t *testing.T) {
+			bot, client := setupDistortScenario(t)
+			requireMediaTool(t, "ffmpeg")
+			requireMediaTool(t, "ffprobe")
+			client.setMemberStatus(42, "member")
+			input := filepath.Join(t.TempDir(), "manyframes."+container)
+			if output, err := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "fatal", "-f", "lavfi", "-i", "testsrc=duration=2:size=16x16:rate=1001", "-an", "-y", input).CombinedOutput(); err != nil {
+				t.Fatalf("frame-limit fixture: %v\n%s", err, output)
+			}
+			if container == "mkv" {
+				for _, value := range ffprobeStreamValues(t, input, "nb_frames") {
+					if _, err := strconv.Atoi(value); err == nil {
+						t.Fatalf("fixture reports a frame count %q, want it missing", value)
+					}
+				}
+			}
+			binDir := t.TempDir()
+			marker := filepath.Join(binDir, "frames-processed")
+			if err := os.WriteFile(filepath.Join(binDir, "convert"), []byte("#!/bin/sh\ntouch '"+marker+"'\n"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+			fakeMediaFile(t, client, input)
+			if err := Distort(bot, testReplyContext(bot, "/distort", testUser(42), &gotgbot.Message{Video: &gotgbot.Video{FileId: "long"}})); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(strings.Join(client.sentTexts(), ""), "Максимум 1000 фреймов") || len(client.callsFor("sendDocument")) != 0 {
+				t.Fatal("frame limit was not enforced")
+			}
+			if _, err := os.Stat(marker); !os.IsNotExist(err) {
+				t.Fatalf("frames of an oversized video were processed: %v", err)
+			}
+			assertDistortCleanup(t, "long")
+		})
 	}
-	fakeMediaFile(t, client, input)
-	if err := Distort(bot, testReplyContext(bot, "/distort", testUser(42), &gotgbot.Message{Video: &gotgbot.Video{FileId: "long"}})); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(strings.Join(client.sentTexts(), ""), "Максимум 1000 фреймов") || len(client.callsFor("sendDocument")) != 0 {
-		t.Fatal("frame limit was not enforced")
-	}
-	assertDistortCleanup(t, "long")
 }
