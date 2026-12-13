@@ -35,8 +35,22 @@ func quoteForbidden(text string) bool {
 			return true
 		}
 	}
-	var normalized []rune
-	var starts, ends []int
+	normalized, starts, ends := quoteNormalizedWords(words)
+	for _, start := range starts {
+		next, _ := slices.BinarySearch(ends, start+1)
+		for _, end := range ends[next:] {
+			if end-start > quotePhraseWindow {
+				break
+			}
+			if rejectedQuotePhrase.MatchString(string(normalized[start:end])) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func quoteNormalizedWords(words []string) (normalized []rune, starts, ends []int) {
 	for _, word := range words {
 		first := true
 		for _, r := range strings.ReplaceAll(strings.ToLower(word), "ё", "е") {
@@ -59,18 +73,7 @@ func quoteForbidden(text string) bool {
 			ends = append(ends, len(normalized))
 		}
 	}
-	for _, start := range starts {
-		next, _ := slices.BinarySearch(ends, start+1)
-		for _, end := range ends[next:] {
-			if end-start > quotePhraseWindow {
-				break
-			}
-			if rejectedQuotePhrase.MatchString(string(normalized[start:end])) {
-				return true
-			}
-		}
-	}
-	return false
+	return normalized, starts, ends
 }
 
 // Telegram quote text replaces the source text regardless of the optional is_manual flag.

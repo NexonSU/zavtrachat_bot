@@ -80,7 +80,7 @@ func TestForwardChannelAlbumRouting(t *testing.T) {
 					t.Errorf("call %d message_ids = %v, want %v", i, call.Params["message_ids"], tc.ids)
 				}
 			}
-			if tc.stream && calls[1].Params["chat_id"] != int64(Config.StreamChannel) {
+			if tc.stream && calls[1].Params["chat_id"] != Config.StreamChannel {
 				t.Errorf("stream forward chat_id = %v, want %v", calls[1].Params["chat_id"], Config.StreamChannel)
 			}
 		})
@@ -215,9 +215,7 @@ func TestCacheAlbumId(t *testing.T) {
 	})
 
 	// Messages without a media group are not cached.
-	if err := CacheAlbumId(bot, testContext(bot, "обычное сообщение", testUser(42))); err != nil {
-		t.Fatalf("CacheAlbumId (no album): %v", err)
-	}
+	CacheAlbumId(bot, testContext(bot, "обычное сообщение", testUser(42)))
 	ChatAlbumCache.mu.Lock()
 	n := len(ChatAlbumCache.groups)
 	ChatAlbumCache.mu.Unlock()
@@ -229,9 +227,7 @@ func TestCacheAlbumId(t *testing.T) {
 	msg := testMessage("фото", testUser(42))
 	msg.MessageId = 321
 	msg.MediaGroupId = "test-album-cache"
-	if err := CacheAlbumId(bot, ext.NewContext(bot, &gotgbot.Update{UpdateId: 1, Message: msg}, nil)); err != nil {
-		t.Fatalf("CacheAlbumId: %v", err)
-	}
+	CacheAlbumId(bot, ext.NewContext(bot, &gotgbot.Update{UpdateId: 1, Message: msg}, nil))
 	ChatAlbumCache.mu.Lock()
 	ids := ChatAlbumCache.groups["test-album-cache"]
 	ChatAlbumCache.mu.Unlock()
@@ -239,9 +235,7 @@ func TestCacheAlbumId(t *testing.T) {
 		t.Errorf("CacheAlbumId: cached ids = %v, want [321]", ids)
 	}
 
-	if err := CacheAlbumId(bot, ext.NewContext(bot, &gotgbot.Update{UpdateId: 2, Message: msg}, nil)); err != nil {
-		t.Fatalf("CacheAlbumId (redelivered): %v", err)
-	}
+	CacheAlbumId(bot, ext.NewContext(bot, &gotgbot.Update{UpdateId: 2, Message: msg}, nil))
 	ChatAlbumCache.mu.Lock()
 	ids = slices.Clone(ChatAlbumCache.groups["test-album-cache"])
 	ChatAlbumCache.mu.Unlock()

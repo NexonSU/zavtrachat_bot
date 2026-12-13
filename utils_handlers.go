@@ -133,13 +133,10 @@ func OnText(bot *gotgbot.Bot, context *ext.Context) error {
 	return statsAddBatchDB(&DB, rows)
 }
 
-func CacheAlbumId(bot *gotgbot.Bot, context *ext.Context) error {
-	if context.EffectiveMessage.MediaGroupId == "" {
-		return nil
+func CacheAlbumId(bot *gotgbot.Bot, context *ext.Context) {
+	if context.EffectiveMessage.MediaGroupId != "" {
+		ChatAlbumCache.add(context.EffectiveMessage.MediaGroupId, context.EffectiveMessage.MessageId, time.Now())
 	}
-
-	ChatAlbumCache.add(context.EffectiveMessage.MediaGroupId, context.EffectiveMessage.MessageId, time.Now())
-	return nil
 }
 
 func CheckUserBan(bot *gotgbot.Bot, context *ext.Context) error {
