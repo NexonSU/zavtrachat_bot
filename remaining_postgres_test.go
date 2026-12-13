@@ -151,14 +151,18 @@ func TestPostgresConcurrentGameCommands(t *testing.T) {
 	closeTestDB(t, &db)
 	DB = db
 	DB.Create(&Bless{Text: "да"})
+	seedChatStats(42)
 	var wg sync.WaitGroup
 	errors := make(chan error, 24)
 	for i := range 24 {
 		wg.Go(func() {
-			if i%2 == 0 {
+			switch i % 3 {
+			case 0:
 				errors <- Kill(bot, testReplyContext(bot, "/kill", testUser(100), testMessage("target", testUser(42))))
-			} else {
+			case 1:
 				errors <- blessingWithSalvationRoll(bot, testContext(bot, "/blessing", testUser(42)), func() int { return 99 })
+			default:
+				errors <- Shotgun(bot, testContext(bot, "/shotgun", testUser(100)))
 			}
 		})
 	}
