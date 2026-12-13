@@ -254,11 +254,11 @@ func TestQuoteTextLayoutAndFonts(t *testing.T) {
 	if len(lines) < 3 || lines[1] != "" {
 		t.Fatal("paragraph break lost")
 	}
-	if _, err := drawQuoteCard(quoteContent{Text: strings.Repeat("\n", 150), Author: "Иван"}, nil, 0); err == nil {
+	if _, err := drawQuoteCard(quoteContent{Text: strings.Repeat("\n", 150), Author: "Иван"}, nil, quoteStyle{}); err == nil {
 		t.Fatal("unbounded canvas")
 	}
 	for _, n := range []int{0, 200, 500, 1100, 4096} {
-		card, err := drawQuoteCard(quoteContent{Text: strings.Repeat("я", n), Author: "Длинное имя автора сообщения", Date: 10}, nil, 0)
+		card, err := drawQuoteCard(quoteContent{Text: strings.Repeat("я", n), Author: "Длинное имя автора сообщения", Date: 10}, nil, quoteStyle{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -276,7 +276,7 @@ func TestQuoteConcurrentRender(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 4 {
 		wg.Go(func() {
-			data, err := renderQuote(quoteContent{Text: "Параллельные цитаты 😎", Author: "Тест"}, quoteTestAvatar())
+			data, err := renderQuote(quoteContent{Text: "Параллельные цитаты 😎", Author: "Тест"}, quoteTestAvatar(), randomQuoteStyle())
 			if err != nil || len(data) == 0 {
 				t.Error(fmt.Sprint(err))
 			}

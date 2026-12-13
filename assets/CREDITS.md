@@ -21,9 +21,14 @@ MIT из корня репозитория: MIT покрывает исходн�
 `utils_files.go` требует, чтобы оба файла лежали на месте, поэтому удаление само по себе ломает
 сборку `/bonk` и `/hug`.
 
-## Шрифт карточек /quote
+## Шрифты карточек /quote
 
 `NotoEmoji.ttf` — Noto Emoji, Copyright 2013 Google LLC, SIL Open Font License 1.1.
 Исходник: https://github.com/google/fonts/tree/main/ofl/notoemoji
 Полный текст лицензии: `NotoEmoji-OFL.txt`. Шрифт встраивается в бинарник для
-монохромных эмодзи. Основной текст использует встроенные Go fonts из `golang.org/x/image`.
+монохромных эмодзи. Шрифты Go Bold и Go Regular входят в `golang.org/x/image`.
+Дополнительные шрифты и тексты лицензий SIL Open Font License 1.1 находятся в `quote-fonts/`.
+
+- [PT Serif Bold](https://github.com/google/fonts/tree/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/ptserif) · [ptserif-OFL.txt](quote-fonts/ptserif-OFL.txt)
+- [Pangolin](https://github.com/google/fonts/tree/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/pangolin) · [pangolin-OFL.txt](quote-fonts/pangolin-OFL.txt)
+- [Russo One](https://github.com/google/fonts/tree/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/russoone) · [russoone-OFL.txt](quote-fonts/russoone-OFL.txt)

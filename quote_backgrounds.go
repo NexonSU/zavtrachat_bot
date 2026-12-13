@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"math"
-	"math/rand/v2"
 	"sync"
 
 	"github.com/fogleman/gg"
@@ -15,7 +15,7 @@ import (
 
 const quoteWallpaperWidth = 1200
 const quoteWallpaperHeight = 660
-const quoteWallpaperCount = 4
+const quoteWallpaperCount = 8
 
 //go:embed assets/quote-backgrounds/*.png
 var quoteWallpaperFiles embed.FS
@@ -27,7 +27,7 @@ type quoteWallpaper struct {
 }
 
 var loadQuoteWallpapers = sync.OnceValues(func() ([quoteWallpaperCount]quoteWallpaper, error) {
-	specs := [quoteWallpaperCount]struct {
+	specs := [...]struct {
 		name, file string
 		foreground color.NRGBA
 	}{
@@ -52,11 +52,30 @@ var loadQuoteWallpapers = sync.OnceValues(func() ([quoteWallpaperCount]quoteWall
 		}
 		backgrounds[i] = quoteWallpaper{spec.name, spec.foreground, img}
 	}
+	// Preserve the original artwork. Cache each tint once at wallpaper size.
+	backgrounds[4] = tintQuoteWallpaper(backgrounds[0], "apricot", color.NRGBA{79, 38, 23, 255},
+		color.NRGBA{255, 156, 105, 166}, color.NRGBA{255, 224, 122, 166})
+	backgrounds[5] = tintQuoteWallpaper(backgrounds[2], "rose", color.NRGBA{86, 20, 54, 255},
+		color.NRGBA{255, 173, 189, 154}, color.NRGBA{255, 221, 193, 154})
+	backgrounds[6] = tintQuoteWallpaper(backgrounds[1], "emerald", color.NRGBA{235, 255, 242, 255},
+		color.NRGBA{0, 100, 73, 151}, color.NRGBA{7, 57, 48, 151})
+	backgrounds[7] = tintQuoteWallpaper(backgrounds[1], "cherry", color.NRGBA{255, 241, 220, 255},
+		color.NRGBA{98, 18, 68, 160}, color.NRGBA{150, 34, 41, 160})
 	return backgrounds, nil
 })
 
-// Uniform selection per new card, independent of author; repeats are allowed.
-func randomQuoteWallpaper() int { return rand.IntN(quoteWallpaperCount) }
+func tintQuoteWallpaper(base quoteWallpaper, name string, ink, top, bottom color.NRGBA) quoteWallpaper {
+	img := image.NewRGBA(base.Image.Bounds())
+	draw.Draw(img, img.Bounds(), base.Image, image.Point{}, draw.Src)
+	gradient := gg.NewLinearGradient(0, 0, 0, quoteWallpaperHeight)
+	gradient.AddColorStop(0, top)
+	gradient.AddColorStop(1, bottom)
+	for y := range quoteWallpaperHeight {
+		row := image.Rect(0, y, quoteWallpaperWidth, y+1)
+		draw.Draw(img, row, image.NewUniform(gradient.ColorAt(0, y)), image.Point{}, draw.Over)
+	}
+	return quoteWallpaper{Name: name, Foreground: ink, Image: img}
+}
 
 func drawQuoteWallpaper(dc *gg.Context, wallpaper quoteWallpaper, width, height int) {
 	bounds := wallpaper.Image.Bounds()

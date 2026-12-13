@@ -24,7 +24,9 @@ func TestQuoteWallpapersSameDimensionsAndContrast(t *testing.T) {
 		t.Fatal(err)
 	}
 	seen := map[[sha256.Size]byte]bool{}
-	firstHeight := 0
+	heights := map[int]int{}
+	var selected quoteStyle
+	var expected [sha256.Size]byte
 	q := quoteContent{Text: "Сначала сделаем красиво.\nА потом ещё красивее. 😎", Author: "Автор сообщения", Date: 1793273820}
 	q.DisplayText = "..." + q.Text + "..."
 	avatar := quoteTestAvatar()
@@ -33,19 +35,24 @@ func TestQuoteWallpapersSameDimensionsAndContrast(t *testing.T) {
 		if got := bg.Image.Bounds().Size(); got.X != 1200 || got.Y != 660 {
 			t.Fatalf("%s: %v", bg.Name, got)
 		}
-		img, err := drawQuoteCard(q, avatar, i)
+		style := quoteStyle{wallpaper: i, font: i % len(quoteTypefaces)}
+		img, err := drawQuoteCard(q, avatar, style)
 		if err != nil {
 			t.Fatal(err)
 		}
-		digest := quoteCardPixelDigest(img)
+		if bg.Name == "emerald" {
+			selected = style
+			expected = quoteCardPixelDigest(img)
+		}
+		digest := quoteCardPixelDigest(bg.Image)
 		if seen[digest] {
 			t.Fatal("themes rendered identically")
 		}
 		seen[digest] = true
-		if firstHeight == 0 {
-			firstHeight = img.Bounds().Dy()
+		if heights[style.font] == 0 {
+			heights[style.font] = img.Bounds().Dy()
 		}
-		if img.Bounds().Dx() != 1200 || img.Bounds().Dy() < 660 || img.Bounds().Dy() != firstHeight {
+		if img.Bounds().Dx() != 1200 || img.Bounds().Dy() < 660 || img.Bounds().Dy() != heights[style.font] {
 			t.Fatalf("card size differs: %s %v", bg.Name, img.Bounds())
 		}
 		backgroundOnly := gg.NewContext(1200, img.Bounds().Dy())
@@ -105,9 +112,8 @@ func TestQuoteWallpapersSameDimensionsAndContrast(t *testing.T) {
 			}
 		}
 	}
-	// Exercise Telegram's native Quote Reply through the real command handler.
-	// Its output must equal one of the four renders of the selected fragment,
-	// rather than the longer replied-to message or caller-supplied arguments.
+	// Fix the style when testing fragment selection. This keeps pixel checks
+	// independent of randomness without rendering every font on every background.
 	bot, client := setupTestEnv(t)
 	avatarPath := filepath.Join(t.TempDir(), "avatar.png")
 	if err := os.WriteFile(avatarPath, quoteAvatarPNG(t), 0600); err != nil {
@@ -137,7 +143,7 @@ func TestQuoteWallpapersSameDimensionsAndContrast(t *testing.T) {
 	if err := json.Unmarshal(quoteJSON, &ctx.Message.Quote); err != nil {
 		t.Fatal(err)
 	}
-	if err := Quote(bot, ctx); err != nil {
+	if err := quoteWithLookup(bot, ctx, recoverQuoteSelection, selected); err != nil {
 		t.Fatal(err)
 	}
 	checkSelectedCard := func() {
@@ -146,7 +152,7 @@ func TestQuoteWallpapersSameDimensionsAndContrast(t *testing.T) {
 		if err != nil {
 			t.Fatalf("invalid PNG sent: %v", err)
 		}
-		if img.Bounds().Size() != image.Pt(1200, firstHeight) || !seen[quoteCardPixelDigest(img)] {
+		if img.Bounds().Size() != image.Pt(1200, heights[selected.font]) || quoteCardPixelDigest(img) != expected {
 			t.Fatal("sent card did not contain exactly the selected text and original attribution")
 		}
 	}
@@ -154,7 +160,7 @@ func TestQuoteWallpapersSameDimensionsAndContrast(t *testing.T) {
 	// Bot API omitted the quote: the same selected fragment must be rendered after native recovery.
 	sent = nil
 	ctx.Message.Quote = nil
-	if err := quoteWithLookup(bot, ctx, func(*gotgbot.Message) (string, error) { return q.Text, nil }); err != nil {
+	if err := quoteWithLookup(bot, ctx, func(*gotgbot.Message) (string, error) { return q.Text, nil }, selected); err != nil {
 		t.Fatal(err)
 	}
 	checkSelectedCard()
@@ -165,7 +171,7 @@ func TestQuoteWallpapersSameDimensionsAndContrast(t *testing.T) {
 		short := q
 		short.Text = "Жизнь прекрасна."
 		short.DisplayText = ""
-		data, err := renderQuoteWithWallpaper(short, quoteTestAvatar(), 1)
+		data, err := renderQuote(short, quoteTestAvatar(), quoteStyle{wallpaper: 1})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -173,18 +179,53 @@ func TestQuoteWallpapersSameDimensionsAndContrast(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if backgrounds[1].Foreground.R != 255 {
-		t.Fatal("night needs white text")
-	}
-	for _, i := range []int{0, 2, 3} {
-		if backgrounds[i].Foreground.R > 100 {
-			t.Fatal("light wallpaper needs dark text")
+	for _, bg := range backgrounds {
+		switch bg.Name {
+		case "night", "emerald", "cherry":
+			if bg.Foreground.R < 220 {
+				t.Fatalf("%s needs light text", bg.Name)
+			}
+		default:
+			if bg.Foreground.R > 100 {
+				t.Fatalf("%s needs dark text", bg.Name)
+			}
 		}
 	}
-	for _, i := range []int{-1, 4} {
-		if _, err := renderQuoteWithWallpaper(q, nil, i); err == nil {
-			t.Fatal("invalid wallpaper accepted")
+	for _, invalid := range []quoteStyle{{wallpaper: -1}, {wallpaper: quoteWallpaperCount}, {font: -1}, {font: len(quoteTypefaces)}} {
+		if _, err := renderQuote(q, nil, invalid); err == nil {
+			t.Fatalf("invalid style accepted: %+v", invalid)
 		}
+	}
+}
+
+func TestQuoteTypefaces(t *testing.T) {
+	fs, err := loadQuoteFonts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[[sha256.Size]byte]bool{}
+	for i, tf := range quoteTypefaces {
+		t.Run(tf.name, func(t *testing.T) {
+			face, err := fs.bodyFace(48, i)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer face.Close()
+			for _, r := range "Съешь ещё этих мягких французских булок, да выпей чаю. Ёж ABC 123 😎🔥❤" {
+				if _, ok := face.GlyphAdvance(r); !ok {
+					t.Fatalf("missing glyph %U", r)
+				}
+			}
+			dc := gg.NewContext(480, 72)
+			dc.SetFontFace(face)
+			dc.SetRGB(1, 1, 1)
+			dc.DrawString("Ёжик в тумане", 4, 55)
+			digest := quoteCardPixelDigest(dc.Image())
+			if seen[digest] {
+				t.Fatal("duplicate Cyrillic typeface")
+			}
+			seen[digest] = true
+		})
 	}
 }
 

@@ -5,6 +5,7 @@ on:
     paths: &tested-paths
       - '**.go'
       - 'assets/quote-backgrounds/*.png'
+      - 'assets/quote-fonts/*.ttf'
       - 'assets/sweet-backgrounds/*.jpg'
       - 'assets/birthday-backgrounds/*.png'
       - 'assets/birthdays.json'

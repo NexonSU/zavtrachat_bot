@@ -80,10 +80,10 @@ func canUseQuote(bot *gotgbot.Bot, userID int64) bool {
 // Quote uses only the replied-to text/caption, author and original timestamp.
 // Command arguments cannot replace somebody else's words or attribution.
 func Quote(bot *gotgbot.Bot, ctx *ext.Context) error {
-	return quoteWithLookup(bot, ctx, recoverQuoteSelection)
+	return quoteWithLookup(bot, ctx, recoverQuoteSelection, randomQuoteStyle())
 }
 
-func quoteWithLookup(bot *gotgbot.Bot, ctx *ext.Context, lookup quoteLookup) (err error) {
+func quoteWithLookup(bot *gotgbot.Bot, ctx *ext.Context, lookup quoteLookup, style quoteStyle) (err error) {
 	defer func() {
 		if err != nil {
 			err = &quotePrivateError{err}
@@ -128,17 +128,17 @@ func quoteWithLookup(bot *gotgbot.Bot, ctx *ext.Context, lookup quoteLookup) (er
 		return sendZBHelp(bot, ctx, "Цитата слишком длинная для одной карточки. Выбери сообщение покороче.")
 	}
 	q.DisplayText = quoteDisplayText(quoteFromMessage(ctx.Message.ReplyToMessage).Text, q.Text, ctx.Message.Quote)
-	return sendQuoteCard(bot, ctx, q)
+	return sendQuoteCard(bot, ctx, q, style)
 }
 
-func sendQuoteCard(bot *gotgbot.Bot, ctx *ext.Context, q quoteContent) error {
+func sendQuoteCard(bot *gotgbot.Bot, ctx *ext.Context, q quoteContent, style quoteStyle) error {
 	jobCtx, release, err := mediaTasks.acquire(context.Background())
 	if err != nil {
 		return sendZBHelp(bot, ctx, err.Error())
 	}
 	defer release()
 	avatar, _ := quoteAvatarWithStatus(jobCtx, bot, q)
-	card, err := renderQuote(q, avatar)
+	card, err := renderQuote(q, avatar, style)
 	if err != nil {
 		return sendZBHelp(bot, ctx, fmt.Sprintf("Не удалось создать цитату: %s", err))
 	}

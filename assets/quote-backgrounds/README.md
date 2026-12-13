@@ -1,6 +1,6 @@
 # Quote wallpapers
 
-Four selected preview concepts, generated with the built-in image_gen tool, normalized to exactly **1200 × 660 px** with aspect-preserving resampling and centered cropping. Original generated files were preserved. The bot selects a saved wallpaper locally on each new quote; it does not call image generation at runtime.
+Four selected preview concepts, generated with the built-in image_gen tool, normalized to exactly **1200 × 660 px** with aspect-preserving resampling and centered cropping. Original generated files were preserved. The bot selects one of eight palettes locally for each quote. The four original wallpapers and the four tinted variants share the same dimensions.
 
 | File | Variant | Quote text |
 | --- | --- | --- |
@@ -8,6 +8,12 @@ Four selected preview concepts, generated with the built-in image_gen tool, norm
 | night.png | Telegram Night | White |
 | lilac.png | Сиреневый | Dark plum |
 | mint.png | Мятный | Dark teal |
+
+The bot caches four additional gradients over these patterns in memory.
+Apricot uses the light illustration with brown text. Rose uses the lilac
+illustration with plum text. Emerald and cherry use the night illustration
+with mint and cream text respectively. All eight palettes work with any
+of the four [quote fonts](../CREDITS.en.md).
 
 ## Generation prompts
 

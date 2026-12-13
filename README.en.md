@@ -148,14 +148,23 @@ users in `ZAVTRA_ADMINS` and the sysadmin can send cards without a limit.
 Partial selections display ellipses on the omitted sides; technical status captions are omitted. `/quote` creates public quote cards from replies or selected Telegram fragments. There is no hourly limit. Each card has a “Цитату запросил(а): Name” caption linking to the user who requested it. The command message is deleted after successful card delivery. Invocations are ordinary messages; errors and administrator-only `/quote debug` replies remain private. Protected authors are configured via a private build secret or `ZAVTRA_QUOTE_PROTECTED_USERNAMES`, without publishing the roster in source, help or refusals. Only administrators may quote these authors. Forwarded original authors are checked; hidden-author forwards are administrator-only when protection is configured. Recognized protected IDs are persisted with a configuration hash across username changes. The bot creates a gradient PNG card with
 a circular avatar, original text, author, and original timestamp in Moscow time.
 Forwarded messages retain their original attribution, including Telegram's hidden-author
-name. Avatar loading tries available photo sizes and then the current user/chat photo. File downloads reuse the Bot API HTTP client, including its proxy/TLS settings, and support shared-volume paths from local Bot API servers. All attempts share an 8-second deadline. If the avatar is unavailable, the card shows initials. Hidden forward authors are never guessed by name. Fonts are embedded; ordinary emoji are
-monochrome. Each new card independently selects one of four embedded Telegram-inspired wallpapers: light, night, lilac or mint. Every wallpaper is 1200×660 px. Night uses white ink and light themes use dark ink. Selection is independent of the author; repeats are allowed. Cards remain 1200 px wide with adaptive height starting at 660 px, with the background covering the canvas without changing its aspect ratio. Command arguments cannot replace
+name. Avatar loading tries available photo sizes and then the current user/chat photo. File downloads reuse the Bot API HTTP client, including its proxy/TLS settings, and support shared-volume paths from local Bot API servers. All attempts share an 8-second deadline. If the avatar is unavailable, the card shows initials. Hidden forward authors are never guessed by name.
+
+Each card independently picks a wallpaper and a typeface for the quotation. Eight
+wallpapers (light, night, lilac, mint, apricot, rose, emerald and cherry) and four
+typefaces (Go Bold, PT Serif Bold, Pangolin and Russo One) give 32 combinations.
+Repeats are possible. Author and date styles stay the same. Fonts are embedded,
+and common emoji render in monochrome. Dark themes use light text and light themes
+use dark text. If a new typeface exceeds the height limit, the bot retries the
+layout in Go Bold on the same background.
+
+Cards remain 1200 px wide with adaptive height starting at 660 px, with the background covering the canvas without changing its aspect ratio. Command arguments cannot replace
 the quotation. Text wraps without truncation; messages exceeding a 6000 px card height
 receive a usage hint instead. Hints are visible only to the requester. Cards and requester captions are public in the originating group; PM responses stay private. Delivery errors never trigger a public fallback. Rendering uses the bounded media queue. No new configuration,
 external generation services or database migration are required.
 
-Cards use large quotation marks, bold body text and a thick underline; the avatar
-is 160 px, author name 40 px and date 28 px. Short quotes use up to 100 px body type;
+Cards use large quotation marks and a thick underline. The avatar is 160 px, the
+author name 40 px and the date 28 px. Short quotes use up to 100 px body type;
 longer quotes gradually reduce it to 36 px without truncation.
 
 Single words of up to four letters and common Russian variants of the specified

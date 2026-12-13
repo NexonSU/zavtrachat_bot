@@ -21,9 +21,14 @@ When publishing the project publicly, remove them or replace them with your own.
 `utils_files.go` requires both files to be in place, so simply deleting them breaks the build of `/bonk`
 and `/hug`.
 
-## /quote card font
+## /quote card fonts
 
 `NotoEmoji.ttf` is Noto Emoji, Copyright 2013 Google LLC, under SIL Open Font License 1.1.
 Source: https://github.com/google/fonts/tree/main/ofl/notoemoji
 Full license: `NotoEmoji-OFL.txt`. The font is embedded for monochrome emoji.
-Body text uses the Go fonts bundled with `golang.org/x/image`.
+Go Bold and Go Regular come from `golang.org/x/image`. The additional typefaces
+are bundled with their SIL Open Font License 1.1 notices in `quote-fonts/`.
+
+- [PT Serif Bold](https://github.com/google/fonts/tree/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/ptserif) · [ptserif-OFL.txt](quote-fonts/ptserif-OFL.txt)
+- [Pangolin](https://github.com/google/fonts/tree/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/pangolin) · [pangolin-OFL.txt](quote-fonts/pangolin-OFL.txt)
+- [Russo One](https://github.com/google/fonts/tree/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/russoone) · [russoone-OFL.txt](quote-fonts/russoone-OFL.txt)
