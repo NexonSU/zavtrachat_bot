@@ -901,4 +901,18 @@ func TestGetUserFromDB(t *testing.T) {
 	if _, err := GetUserFromDB("99999"); err == nil {
 		t.Errorf("GetUserFromDB (unknown id): err = nil, want the missing row error")
 	}
+
+	seedUser(100500, "", "Безымянный")
+	if user, err := GetUserFromDB("99999"); err == nil {
+		t.Errorf("GetUserFromDB (unknown id, users without username) = %+v, want the missing row error", user)
+	}
+	if user, err := GetUserFromDB("77"); err != nil || user.Id != 77 {
+		t.Errorf("GetUserFromDB(77) with users without username = %+v, %v, want the user 77", user, err)
+	}
+	if user, err := GetUserFromDB("@"); err == nil {
+		t.Errorf("GetUserFromDB(@) = %+v, want the not-found error", user)
+	}
+	if user, err := GetUserFromDB("@ghost"); err == nil {
+		t.Errorf("GetUserFromDB(@ghost) = %+v, want the missing row error", user)
+	}
 }
