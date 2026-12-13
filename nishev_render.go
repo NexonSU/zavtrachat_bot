@@ -5,6 +5,7 @@ import (
 	"embed"
 	"fmt"
 	"image"
+	"image/color"
 	"image/jpeg"
 	"math"
 	"math/rand/v2"
@@ -46,16 +47,14 @@ func renderRandomNishevCard(text string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return renderNishevCard(text, animals[rand.IntN(len(animals))])
-}
-
-func renderNishevCard(text string, animal image.Image) ([]byte, error) {
 	wallpapers, err := loadQuoteWallpapers()
 	if err != nil {
 		return nil, err
 	}
-	wallpaper := wallpapers[0] // Light Telegram-style wallpaper.
+	return renderNishevCard(text, animals[rand.IntN(len(animals))], wallpapers[rand.IntN(len(wallpapers))])
+}
 
+func renderNishevCard(text string, animal image.Image, wallpaper quoteWallpaper) ([]byte, error) {
 	const width, height = 960, 800
 	const animalBottom = 747
 	canvas := image.NewRGBA(image.Rect(0, 0, width, height))
@@ -75,7 +74,12 @@ func renderNishevCard(text string, animal image.Image) ([]byte, error) {
 	animalRect := image.Rect(animalLeft, animalBottom-animalHeight, animalLeft+animalWidth, animalBottom)
 	draw.CatmullRom.Scale(canvas, animalRect, animal, bounds, draw.Over, nil)
 
-	dc.SetRGBA(1, 1, 1, .84)
+	// Match the title panel to the ink, including light ink on dark themes.
+	if color.GrayModel.Convert(wallpaper.Foreground).(color.Gray).Y > 127 {
+		dc.SetRGBA(0, 0, 0, .44)
+	} else {
+		dc.SetRGBA(1, 1, 1, .84)
+	}
 	dc.DrawRoundedRectangle(64, 56, width-128, 155, 38)
 	dc.Fill()
 	setQuoteInk(dc, wallpaper, 1)

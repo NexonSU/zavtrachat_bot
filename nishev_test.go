@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"image"
+	"image/color"
+	"image/jpeg"
 	"io"
 	"slices"
 	"strings"
@@ -16,14 +18,6 @@ func TestNishevRepliesWithReplacedRoot(t *testing.T) {
 	bot, client := setupTestEnv(t)
 	oldBudget := nishevReplies.last
 	t.Cleanup(func() { nishevReplies.last = oldBudget })
-
-	animals, err := loadNishevAnimals()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(animals) != 4 {
-		t.Fatalf("embedded animals = %d, want 4", len(animals))
-	}
 
 	for _, tc := range []struct {
 		name, text, caption string
@@ -60,7 +54,17 @@ func TestNishevRepliesWithReplacedRoot(t *testing.T) {
 			msg.Caption = tc.caption
 			msg.CaptionEntities = tc.captionEntities
 
-			replyNishev(bot, msg)
+			// Capture the actual render instead of guessing the random selections
+			// by encoding every animal on every wallpaper.
+			var card []byte
+			replyNishevWithRenderer(bot, msg, func(text string) ([]byte, error) {
+				if text != tc.replyText {
+					t.Fatalf("card text = %q, want %q", text, tc.replyText)
+				}
+				var err error
+				card, err = renderRandomNishevCard(text)
+				return card, err
+			})
 
 			if n := len(client.callsFor("sendMessage")); n != 0 {
 				t.Fatalf("unexpected plain text replies: %d", n)
@@ -84,18 +88,65 @@ func TestNishevRepliesWithReplacedRoot(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !slices.ContainsFunc(animals, func(animal image.Image) bool {
-				want, err := renderNishevCard(tc.replyText, animal)
-				if err != nil {
-					t.Fatal(err)
-				}
-				return bytes.Equal(sent, want)
-			}) {
-				t.Fatalf("sent photo did not match a card with %q", tc.replyText)
+			if len(card) == 0 || !bytes.Equal(sent, card) {
+				t.Fatal("sent photo differs from the rendered card")
 			}
 			reply, ok := params["reply_parameters"].(*gotgbot.ReplyParameters)
 			if !ok || reply.MessageId != msg.MessageId || reply.Quote != tc.quote || reply.QuotePosition != tc.position || !slices.Equal(reply.QuoteEntities, tc.quoteEntities) {
 				t.Fatalf("reply = %+v, want message %d, quote %q at %d with entities %v", reply, msg.MessageId, tc.quote, tc.position, tc.quoteEntities)
+			}
+		})
+	}
+}
+
+func TestNishevCardWallpapers(t *testing.T) {
+	animals, err := loadNishevAnimals()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(animals) != 4 {
+		t.Fatalf("embedded animals = %d, want 4", len(animals))
+	}
+	wallpapers, err := loadQuoteWallpapers()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := make(map[color.RGBA]bool)
+	for i, wallpaper := range wallpapers {
+		t.Run(wallpaper.Name, func(t *testing.T) {
+			data, err := renderNishevCard("Хуишевый", animals[i%len(animals)], wallpaper)
+			if err != nil {
+				t.Fatal(err)
+			}
+			img, err := jpeg.Decode(bytes.NewReader(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := img.Bounds().Size(); got != image.Pt(960, 800) {
+				t.Fatalf("unexpected size: %v", got)
+			}
+			// The corner is outside the animal, its shadow and the title.
+			corner := color.RGBAModel.Convert(img.At(20, 20)).(color.RGBA)
+			if seen[corner] {
+				t.Fatal("duplicate background")
+			}
+			seen[corner] = true
+			// Test the encoded title against its panel, on both light and dark themes.
+			gray := func(x, y int) int {
+				return int(color.GrayModel.Convert(img.At(x, y)).(color.Gray).Y)
+			}
+			panel := gray(85, 133)
+			contrast := 0
+			for y := 90; y < 180; y += 3 {
+				for x := 180; x < 780; x += 3 {
+					delta := gray(x, y) - panel
+					if delta > 140 || delta < -140 {
+						contrast++
+					}
+				}
+			}
+			if contrast < 200 {
+				t.Fatal("title missing or too close to the panel color")
 			}
 		})
 	}
