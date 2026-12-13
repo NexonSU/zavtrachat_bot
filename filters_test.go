@@ -415,7 +415,7 @@ func TestErrorReporting(t *testing.T) {
 	var logs bytes.Buffer
 	Logger = slog.New(slog.NewTextHandler(&logs, nil))
 
-	ErrorReporting(fmt.Errorf("request failed with %v", Config.Token))
+	ErrorReporting(fmt.Errorf("request failed with %v at /bot<TOKEN>/getUpdates & more", Config.Token))
 
 	if strings.Contains(logs.String(), "TESTTOKEN") || !strings.Contains(logs.String(), "request failed with TOKEN") {
 		t.Errorf("ErrorReporting logged %q, want the token replaced with TOKEN", logs.String())
@@ -436,8 +436,8 @@ func TestErrorReporting(t *testing.T) {
 	if strings.Contains(text, "TESTTOKEN") {
 		t.Errorf("ErrorReporting leaked the token: %q", text)
 	}
-	if !strings.Contains(text, "request failed with TOKEN") {
-		t.Errorf("ErrorReporting sent %q, want the token replaced with TOKEN", text)
+	if !strings.Contains(text, "request failed with TOKEN at /bot&lt;TOKEN&gt;/getUpdates &amp; more") {
+		t.Errorf("ErrorReporting sent %q, want the token replaced with TOKEN and the text HTML escaped", text)
 	}
 }
 
@@ -474,7 +474,7 @@ func TestDispatcherErrorRedactsToken(t *testing.T) {
 				return tt.fail(target)
 			}))
 
-			processTestUpdate(t, dispatcher, bot, &gotgbot.Update{Message: testMessage("/fail", testUser(42))})
+			processTestUpdate(t, dispatcher, bot, &gotgbot.Update{Message: testMessage("/fail "+Config.Token, testUser(42))})
 
 			if !strings.Contains(logs.String(), "Handler returned error") {
 				t.Fatalf("dispatcher logged %q, want its debug record of the handler error", logs.String())
@@ -482,7 +482,11 @@ func TestDispatcherErrorRedactsToken(t *testing.T) {
 			if strings.Contains(logs.String(), "TESTTOKEN") || !strings.Contains(logs.String(), tt.want) {
 				t.Errorf("dispatcher logged %q, want the token replaced with TOKEN", logs.String())
 			}
-			for _, text := range client.sentTexts() {
+			replies := client.sentTexts()
+			if !strings.Contains(strings.Join(replies, "\n"), "/fail TOKEN") {
+				t.Errorf("dispatcher replied %q, want the redacted command in the report", replies)
+			}
+			for _, text := range replies {
 				if strings.Contains(text, "TESTTOKEN") {
 					t.Errorf("dispatcher replied %q, want no token", text)
 				}
