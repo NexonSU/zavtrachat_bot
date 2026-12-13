@@ -170,7 +170,7 @@ rather than unrelated source text. The requester-only rejection is exactly:
 |---|---|
 | `/get`, `/getall`, `/set`, `/del`, `/setgetowner` | "gets" — saved bot answers (text/media), inline selection via `@botname` |
 | `/sed`, `/khaleesi`, `/say` | pattern-based text replacement, meme-khaleesi, making the bot say a text |
-| `/stats` | chat leaderboards: `likes`/`reactions` (likes per message), `mutes`/`blessings` (deaths), `mutetime`/`blesstime` (time muted), `messages`, `words`, `saves` (in-game saves); period `day`/`week`, no period means all time |
+| `/stats` | chat leaderboards: `likes`/`reactions` (likes per message), `mutes`/`blessings` (deaths), `mutetime`/`blesstime` (time muted), `messages`, `words`, `saves` (in-game saves); period `day`/`week`, no period means all time; only messages from the main chat are counted |
 | `/advice`, `/anekdot`, `/releases` | an advice, a joke, a list of game releases |
 | `/cur` | currency rates (needs `ZAVTRA_CURRENCY_KEY`) |
 | `/google` | a search link for the given text |
@@ -525,8 +525,8 @@ assets/              stickers, the /megamlem image (go:embed), and CREDITS.md
 - `/restart` calls `os.Exit(0)` — the restart must be handled by an external supervisor (`Restart=always`
   in systemd, `restart: always` in compose).
 - The dispatcher sends handler errors to the chat ("Ошибка: …" plus the context: the command
-  text, the user and the chat), a token in the text is replaced with
-  `TOKEN`.
+  text, the user and the chat), a token in the text and in the log is
+  replaced with `TOKEN`.
 - The AI commands (`/ai`, `/restartai`, `/setaisystem`) are commented out in `main.go`.
 
 ## Development

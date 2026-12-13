@@ -20,10 +20,7 @@ func newBotDispatcher() *ext.Dispatcher {
 		// If an error is returned by a handler, log it and continue going.
 		Error: func(bot *gotgbot.Bot, context *ext.Context, err error) ext.DispatcherAction {
 			details := updateContext(context)
-			safeError := err.Error()
-			if Config.Token != "" {
-				safeError = strings.ReplaceAll(safeError, Config.Token, "TOKEN")
-			}
+			safeError := redactToken(err.Error())
 			text := "Ошибка: " + html.EscapeString(safeError) + "\n\n" + details
 			var reportErr error
 			var privateQuote *quotePrivateError
@@ -35,9 +32,9 @@ func newBotDispatcher() *ext.Dispatcher {
 				reportErr = sendZBHelp(bot, context, text)
 			}
 			if reportErr != nil {
-				Logger.Error("error when reporting a... error: " + reportErr.Error())
+				Logger.Error("error when reporting a... error: " + redactToken(reportErr.Error()))
 			}
-			Logger.Error("an error occurred while handling update: " + err.Error() + " | " + strings.ReplaceAll(details, "\n", " "))
+			Logger.Error("an error occurred while handling update: " + safeError + " | " + strings.ReplaceAll(details, "\n", " "))
 			return ext.DispatcherActionNoop
 		},
 		Logger:      Logger,
@@ -149,14 +146,22 @@ func BotInit() error {
 // ephemeral message in the main chat. Without a sysadmin, or before the bot
 // exists, it stays in the log.
 func ErrorReporting(err error) {
-	Logger.Error(err.Error())
+	safeError := redactToken(err.Error())
+	Logger.Error(safeError)
 
 	if Bot == nil || Config.SysAdmin == 0 {
 		return
 	}
 	// The notice itself is not reported: SysAdminReply answers through the same
 	// Bot, so a failure here would feed ErrorReporting its own error.
-	SysAdminReply(strings.ReplaceAll(err.Error(), Config.Token, "TOKEN"))
+	SysAdminReply(safeError)
+}
+
+func redactToken(s string) string {
+	if Config == nil || Config.Token == "" {
+		return s
+	}
+	return strings.ReplaceAll(s, Config.Token, "TOKEN")
 }
 
 // updateContext describes the update a handler failed on: the command text

@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +19,7 @@ import (
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext/handlers"
 )
 
 // TestOnText covers the global text handler: stats recording, user upsert and
@@ -87,6 +90,26 @@ func TestOnText(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	if n := len(client.callsFor("unbanChatMember")); n != 0 {
 		t.Errorf("OnText (reserve admin): unbanChatMember calls = %d, want 0", n)
+	}
+
+	var statsBefore, wordsBefore int64
+	DB.Model(&Stats{}).Count(&statsBefore)
+	DB.Model(&StatsWords{}).Count(&wordsBefore)
+	private := testMessage("личное сообщение боту", testUser(55))
+	private.Chat = gotgbot.Chat{Id: 55, Type: "private"}
+	if err := OnText(bot, ext.NewContext(bot, &gotgbot.Update{UpdateId: 1, Message: private}, nil)); err != nil {
+		t.Fatalf("OnText (private): %v", err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	var statsAfter, wordsAfterPrivate int64
+	DB.Model(&Stats{}).Count(&statsAfter)
+	DB.Model(&StatsWords{}).Count(&wordsAfterPrivate)
+	if statsAfter != statsBefore || wordsAfterPrivate != wordsBefore {
+		t.Errorf("OnText (private): stats rows %d -> %d, words %d -> %d, want the chat stats untouched", statsBefore, statsAfter, wordsBefore, wordsAfterPrivate)
+	}
+	var privateUser gotgbot.User
+	if err := DB.First(&privateUser, 55).Error; err != nil {
+		t.Errorf("OnText (private): user not upserted: %v", err)
 	}
 }
 
@@ -389,8 +412,14 @@ func TestGlobalMiddlewareAntispam(t *testing.T) {
 func TestErrorReporting(t *testing.T) {
 	_, client := setupTestEnv(t)
 	Config.Token = "123456:TESTTOKEN"
+	var logs bytes.Buffer
+	Logger = slog.New(slog.NewTextHandler(&logs, nil))
 
 	ErrorReporting(fmt.Errorf("request failed with %v", Config.Token))
+
+	if strings.Contains(logs.String(), "TESTTOKEN") || !strings.Contains(logs.String(), "request failed with TOKEN") {
+		t.Errorf("ErrorReporting logged %q, want the token replaced with TOKEN", logs.String())
+	}
 
 	calls := client.callsFor("sendMessage")
 	if len(calls) != 1 {
@@ -409,6 +438,47 @@ func TestErrorReporting(t *testing.T) {
 	}
 	if !strings.Contains(text, "request failed with TOKEN") {
 		t.Errorf("ErrorReporting sent %q, want the token replaced with TOKEN", text)
+	}
+}
+
+func TestDispatcherErrorRedactsToken(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	Config.Token = "123456:TESTTOKEN"
+	var logs bytes.Buffer
+	Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	dispatcher := newBotDispatcher()
+	dispatcher.AddHandler(handlers.NewCommand("fail", func(*gotgbot.Bot, *ext.Context) error {
+		return fmt.Errorf("Get \"https://api.telegram.org/file/bot%v/photo.jpg\": timeout", Config.Token)
+	}))
+
+	processTestUpdate(t, dispatcher, bot, &gotgbot.Update{Message: testMessage("/fail", testUser(42))})
+
+	if strings.Contains(logs.String(), "TESTTOKEN") || !strings.Contains(logs.String(), "/file/botTOKEN/photo.jpg") {
+		t.Errorf("dispatcher logged %q, want the token replaced with TOKEN", logs.String())
+	}
+	for _, text := range client.sentTexts() {
+		if strings.Contains(text, "TESTTOKEN") {
+			t.Errorf("dispatcher replied %q, want no token", text)
+		}
+	}
+}
+
+func TestRedactToken(t *testing.T) {
+	setupTestEnv(t)
+	tests := []struct {
+		name, token, in, want string
+	}{
+		{"token replaced", "123456:TESTTOKEN", "bot123456:TESTTOKEN/getMe", "botTOKEN/getMe"},
+		{"no token in text", "123456:TESTTOKEN", "plain error", "plain error"},
+		{"empty token keeps text", "", "plain error", "plain error"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			Config.Token = tt.token
+			if got := redactToken(tt.in); got != tt.want {
+				t.Errorf("redactToken(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
 	}
 }
 
