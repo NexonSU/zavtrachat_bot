@@ -34,7 +34,7 @@ func Shotgun(bot *gotgbot.Bot, context *ext.Context) error {
 	} else {
 		header = fmt.Sprintf("💥 %v выстрелил по чату из шотгана!\n\n", MentionUser(context.EffectiveUser))
 	}
-	rows, err := DB.Model(&Stats{}).Select("context_id").Where("stat_type = 3").Order("last_update desc").Limit(1000).Rows()
+	rows, err := DB.Model(&Stats{}).Select("context_id").Where("stat_type = 3").Group("context_id").Order("MAX(last_update) desc").Limit(1000).Rows()
 	if err != nil {
 		return err
 	}

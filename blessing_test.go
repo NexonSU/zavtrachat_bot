@@ -481,6 +481,28 @@ func TestShotgun(t *testing.T) {
 	}
 }
 
+func TestShotgunDistinctMembers(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	for day := int64(1); day <= 3; day++ {
+		if err := DB.Create(&Stats{ContextID: 801, StatType: 3, DayTimestamp: day, Count: 1, LastUpdate: 1000 + day}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := DB.Create(&Stats{ContextID: 802, StatType: 3, DayTimestamp: 1, Count: 1, LastUpdate: 1002}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := Shotgun(bot, testContext(bot, "/shotgun", testUser(100))); err != nil {
+		t.Fatalf("Shotgun (multi-day member): %v", err)
+	}
+	calls := client.callsFor("restrictChatMember")
+	if len(calls) != 2 || calls[0].Params["user_id"] != int64(801) || calls[1].Params["user_id"] != int64(802) {
+		t.Errorf("Shotgun (multi-day member): restrictions = %v, want 801 then 802 once each", calls)
+	}
+	if deaths := duelistDeaths(t, 801); deaths != 1 {
+		t.Errorf("Shotgun (multi-day member): deaths = %d, want 1", deaths)
+	}
+}
+
 func TestShotgunVariantCase(t *testing.T) {
 	bot, client := setupTestEnv(t)
 	seedChatStats(777)
