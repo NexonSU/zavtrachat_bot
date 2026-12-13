@@ -475,3 +475,16 @@ func TestBlessingTop(t *testing.T) {
 		t.Errorf("BlessingTop sent %q, want ranked top", texts)
 	}
 }
+
+func TestBlessingTopEscapesNames(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	seedUser(42, "test42", "<b>Bob & co")
+	DB.Create(&Duelist{UserID: 42, Deaths: 5})
+	if err := BlessingTop(bot, testContext(bot, "/blessingtop", testUser(42))); err != nil {
+		t.Fatalf("BlessingTop: %v", err)
+	}
+	texts := client.sentTexts()
+	if len(texts) != 1 || !strings.Contains(texts[0], "1. &lt;b&gt;Bob &amp; co - 5 раз") || strings.Contains(texts[0], "<b>") {
+		t.Errorf("BlessingTop sent %q, want the stored name HTML escaped", texts)
+	}
+}

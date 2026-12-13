@@ -709,3 +709,27 @@ func TestDel(t *testing.T) {
 		t.Error("Del (admin): get row should be gone")
 	}
 }
+
+func TestStatsTopEscapesStoredText(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	seedUser(42, "test42", "<b>Bob & co")
+	DB.Create(&Stats{ContextID: 42, StatType: 3, DayTimestamp: 1, Count: 2})
+	DB.Create(&StatsWords{ID: 1, Word: "<example>", ShortWord: "<example>"})
+	DB.Create(&Stats{ContextID: 1, StatType: 4, DayTimestamp: 1, Count: 3})
+	DB.Create(&Stats{ContextID: 1001, StatType: 6, DayTimestamp: 1, Count: 4})
+
+	for _, tc := range []struct{ cmd, want, raw string }{
+		{"/stats messages", "1. &lt;b&gt;Bob &amp; co - 2 сообщения", "<b>Bob"},
+		{"/stats words", "1. &lt;example&gt; - 3 раза", "<example>"},
+		{"/stats likes", "1. <a href=\"", "&lt;a"},
+	} {
+		client.clearCalls()
+		if err := StatsTop(bot, testContext(bot, tc.cmd, testUser(42))); err != nil {
+			t.Fatalf("StatsTop (%v): %v", tc.cmd, err)
+		}
+		texts := client.sentTexts()
+		if len(texts) != 1 || !strings.Contains(texts[0], tc.want) || strings.Contains(texts[0], tc.raw) {
+			t.Errorf("StatsTop (%v) sent %q, want %q and no %q", tc.cmd, texts, tc.want, tc.raw)
+		}
+	}
+}
