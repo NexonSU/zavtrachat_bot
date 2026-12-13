@@ -6,6 +6,7 @@ import (
 	"html"
 	"os"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/NexonSU/go-ytdlp"
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -132,16 +133,27 @@ func Download(bot *gotgbot.Bot, context *ext.Context) error {
 }
 
 func downloadCaption(title string, description *string) string {
-	if runes := []rune(title); len(runes) > 1000 {
-		title = string(runes[:1000]) + "..."
+	if cut, ok := truncateUTF16(title, 1000); ok {
+		title = cut + "..."
 	}
 	if description == nil {
 		return html.EscapeString(title)
 	}
-	budget := max(0, 1000-len([]rune(title))-1)
-	text, suffix := []rune(*description), ""
-	if len(text) > budget {
-		text, suffix = text[:budget], "..."
+	budget := max(0, 1000-betTextUnits(title)-1)
+	text, suffix := *description, ""
+	if cut, ok := truncateUTF16(text, budget); ok {
+		text, suffix = cut, "..."
 	}
-	return html.EscapeString(title) + "\n<blockquote expandable>" + html.EscapeString(string(text)) + suffix + "</blockquote>"
+	return html.EscapeString(title) + "\n<blockquote expandable>" + html.EscapeString(text) + suffix + "</blockquote>"
+}
+
+func truncateUTF16(s string, limit int) (string, bool) {
+	units := 0
+	for i, r := range s {
+		units += utf16.RuneLen(r)
+		if units > limit {
+			return s[:i], true
+		}
+	}
+	return s, false
 }

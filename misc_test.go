@@ -184,6 +184,8 @@ func TestDownloadCaption(t *testing.T) {
 		{"cut inside an entity", "Video", new(strings.Repeat("&", 1200)), ""},
 		{"cut inside a quote", "Video \"one\"", new(strings.Repeat("x\"", 700)), ""},
 		{"long title", strings.Repeat("&", 1100), new("description"), ""},
+		{"astral description", "Video", new(strings.Repeat("😀", 1000)), ""},
+		{"astral title", strings.Repeat("😀", 1000), new("description"), ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			caption := downloadCaption(c.title, c.description)
@@ -196,8 +198,8 @@ func TestDownloadCaption(t *testing.T) {
 			if c.description != nil && (!strings.Contains(caption, "\n<blockquote expandable>") || !strings.HasSuffix(caption, "</blockquote>")) {
 				t.Fatalf("caption lost its quote markup: %q", caption)
 			}
-			if visible := []rune(html.UnescapeString(tags.Replace(caption))); len(visible) > 1024 {
-				t.Fatalf("caption text is %d characters, want at most 1024", len(visible))
+			if visible := betTextUnits(html.UnescapeString(tags.Replace(caption))); visible > 1024 {
+				t.Fatalf("caption text is %d UTF-16 units, want at most 1024", visible)
 			}
 		})
 	}

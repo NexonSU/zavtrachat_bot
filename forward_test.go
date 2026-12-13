@@ -1,9 +1,13 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -285,5 +289,29 @@ func TestAlbumCacheEviction(t *testing.T) {
 	c.add("new", 5, base.Add(3*albumCacheTTL))
 	if got := c.get("new", base.Add(3*albumCacheTTL)); !reflect.DeepEqual(got, []int64{5}) {
 		t.Errorf("redelivery after the TTL extended the stale album: %v, want [5]", got)
+	}
+}
+
+type failingForwardClient struct {
+	*fakeBotClient
+	chat int64
+}
+
+func (c *failingForwardClient) RequestWithContext(ctx context.Context, token string, method string, params map[string]any, opts *gotgbot.RequestOpts) (json.RawMessage, error) {
+	if method == "forwardMessages" && fmt.Sprint(params["chat_id"]) == strconv.FormatInt(c.chat, 10) {
+		return nil, errors.New("forward to the main chat failed")
+	}
+	return c.fakeBotClient.RequestWithContext(ctx, token, method, params, opts)
+}
+
+func TestForwardMessagesKeepsMainChatError(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	Config.StreamChannel = -500
+	bot.BotClient = &failingForwardClient{fakeBotClient: client, chat: -100}
+	if err := forwardMessages(-400, -100, []int64{1, 2}, true); err == nil {
+		t.Fatal("a failed main-chat forward was hidden by the successful stream forward")
+	}
+	if calls := client.callsFor("forwardMessages"); len(calls) != 1 || fmt.Sprint(calls[0].Params["chat_id"]) != "-500" {
+		t.Fatalf("stream forward calls = %v, want one call to -500", calls)
 	}
 }

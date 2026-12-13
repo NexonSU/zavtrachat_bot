@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"log"
 	"slices"
 	"strings"
@@ -88,8 +89,8 @@ func forwardMessages(from int64, to int64, messageIds []int64, stream bool) erro
 	slices.Sort(messageIds)
 	_, err := Bot.ForwardMessages(to, from, messageIds, nil)
 	if streamChannel != 0 && stream {
-		_, err := Bot.ForwardMessages(streamChannel, from, messageIds, nil)
-		return err
+		_, streamErr := Bot.ForwardMessages(streamChannel, from, messageIds, nil)
+		return errors.Join(err, streamErr)
 	}
 	return err
 }

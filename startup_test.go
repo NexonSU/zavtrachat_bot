@@ -109,6 +109,8 @@ func TestRedactDSN(t *testing.T) {
 		{"host=localhost user=zavtra password=secret dbname=zavtra port=5432", "host=localhost user=zavtra password=*** dbname=zavtra port=5432"},
 		{"postgres://zavtra@db.example/zavtra?password=secret&sslmode=disable", "postgres://zavtra@db.example/zavtra?password=***&sslmode=disable"},
 		{"postgres://db.example/zavtra?sslmode=disable&PassWord=secret&sslpassword=keysecret", "postgres://db.example/zavtra?sslmode=disable&PassWord=***&sslpassword=***"},
+		{"postgres://db.example/zavtra?password=abc#secret", "postgres://db.example/zavtra?password=***#***"},
+		{"postgres://db.example/zavtra?sslmode=disable#tail%20secret", "postgres://db.example/zavtra?sslmode=disable#***"},
 		{"host=localhost password='two words' dbname=zavtra", "host=localhost password=*** dbname=zavtra"},
 		{`host=localhost password='it\'s secret' dbname=zavtra`, "host=localhost password=*** dbname=zavtra"},
 		{`host=localhost password=two\ words dbname=zavtra`, "host=localhost password=*** dbname=zavtra"},

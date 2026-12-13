@@ -157,6 +157,9 @@ func redactDSN(dsn string) string {
 			}
 		}
 		u.RawQuery = strings.Join(params, "&")
+		if u.Fragment != "" || u.RawFragment != "" {
+			u.Fragment, u.RawFragment = "***", ""
+		}
 		return u.String()
 	}
 	return dsnPassword.ReplaceAllString(dsn, "${1}***")
