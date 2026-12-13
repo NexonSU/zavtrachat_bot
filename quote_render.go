@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/png"
 	"math"
+	"math/rand/v2"
 	"strings"
 	"sync"
 	"time"
@@ -42,18 +43,45 @@ var loadQuoteFonts = sync.OnceValues(func() (quoteFontSet, error) {
 	return fs, err
 })
 
-type quoteFace struct{ primary, emoji font.Face }
+//go:embed assets/quote-fonts/PT_Serif-Web-Bold.ttf
+var quoteSerif []byte
+
+//go:embed assets/quote-fonts/Pangolin-Regular.ttf
+var quotePangolin []byte
+
+//go:embed assets/quote-fonts/RussoOne-Regular.ttf
+var quoteRusso []byte
+
+// The first option is the original Go Bold. Parsed fonts are shared, faces
+// belong to one render only. Other card types keep their original fonts.
+var quoteTypefaces = [...]struct {
+	name string
+	load func() (*opentype.Font, error)
+}{
+	{"Go Bold", nil},
+	{"PT Serif Bold", sync.OnceValues(func() (*opentype.Font, error) { return opentype.Parse(quoteSerif) })},
+	{"Pangolin", sync.OnceValues(func() (*opentype.Font, error) { return opentype.Parse(quotePangolin) })},
+	{"Russo One", sync.OnceValues(func() (*opentype.Font, error) { return opentype.Parse(quoteRusso) })},
+}
+
+type quoteStyle struct{ wallpaper, font int }
+
+func randomQuoteStyle() quoteStyle {
+	return quoteStyle{wallpaper: rand.IntN(quoteWallpaperCount), font: rand.IntN(len(quoteTypefaces))}
+}
+
+type quoteFace struct{ primary, fallback font.Face }
 
 func quoteInvisible(r rune) bool { return r == '\u200d' || r == '\ufe0f' || r == '\ufe0e' }
 func (f *quoteFace) face(r rune) font.Face {
 	if _, ok := f.primary.GlyphAdvance(r); ok {
 		return f.primary
 	}
-	return f.emoji
+	return f.fallback
 }
 func (f *quoteFace) Close() error {
 	a := f.primary.Close()
-	b := f.emoji.Close()
+	b := f.fallback.Close()
 	if a != nil {
 		return a
 	}
@@ -103,6 +131,27 @@ func (fs quoteFontSet) newFace(size float64, bold bool) (font.Face, error) {
 		return nil, err
 	}
 	return &quoteFace{a, b}, nil
+}
+
+func (fs quoteFontSet) bodyFace(size float64, index int) (font.Face, error) {
+	if index < 0 || index >= len(quoteTypefaces) {
+		return nil, fmt.Errorf("неизвестный шрифт цитаты")
+	}
+	base, err := fs.newFace(size, true)
+	if err != nil || index == 0 {
+		return base, err
+	}
+	tf, err := quoteTypefaces[index].load()
+	if err != nil {
+		base.Close()
+		return nil, err
+	}
+	primary, err := opentype.NewFace(tf, &opentype.FaceOptions{Size: size, DPI: 72, Hinting: font.HintingFull})
+	if err != nil {
+		base.Close()
+		return nil, err
+	}
+	return &quoteFace{primary: primary, fallback: base}, nil
 }
 
 func quoteDate(timestamp int64) string {
@@ -198,12 +247,8 @@ func drawQuoteMark(dc *gg.Context, face font.Face, mark rune, x, y float64) {
 	dc.DrawString(string(mark), x-float64(bounds.Min.X)/64, y-float64(bounds.Min.Y)/64)
 }
 
-func renderQuote(q quoteContent, avatar image.Image) ([]byte, error) {
-	return renderQuoteWithWallpaper(q, avatar, randomQuoteWallpaper())
-}
-
-func renderQuoteWithWallpaper(q quoteContent, avatar image.Image, index int) ([]byte, error) {
-	card, err := drawQuoteCard(q, avatar, index)
+func renderQuote(q quoteContent, avatar image.Image, style quoteStyle) ([]byte, error) {
+	card, err := drawQuoteCard(q, avatar, style)
 	if err != nil {
 		return nil, err
 	}
@@ -214,18 +259,18 @@ func renderQuoteWithWallpaper(q quoteContent, avatar image.Image, index int) ([]
 	return buf.Bytes(), nil
 }
 
-func drawQuoteCard(q quoteContent, avatar image.Image, index int) (image.Image, error) {
+func drawQuoteCard(q quoteContent, avatar image.Image, style quoteStyle) (image.Image, error) {
 	if q.DisplayText != "" {
 		q.Text = q.DisplayText
 	}
-	if index < 0 || index >= quoteWallpaperCount {
+	if style.wallpaper < 0 || style.wallpaper >= quoteWallpaperCount {
 		return nil, fmt.Errorf("неизвестный фон цитаты")
 	}
 	backgrounds, err := loadQuoteWallpapers()
 	if err != nil {
 		return nil, fmt.Errorf("ошибка фона цитаты: %w", err)
 	}
-	wallpaper := backgrounds[index]
+	wallpaper := backgrounds[style.wallpaper]
 	const width = quoteWallpaperWidth
 	const padding = quoteCardPadding
 	fs, err := loadQuoteFonts()
@@ -233,7 +278,7 @@ func drawQuoteCard(q quoteContent, avatar image.Image, index int) (image.Image, 
 		return nil, fmt.Errorf("ошибка шрифта")
 	}
 	size := quoteTextSize(q.Text)
-	textFace, err := fs.newFace(size, true)
+	textFace, err := fs.bodyFace(size, style.font)
 	if err != nil {
 		return nil, err
 	}
@@ -263,6 +308,11 @@ func drawQuoteCard(q quoteContent, avatar image.Image, index int) (image.Image, 
 	bodyTop := 168.
 	bodyBottom := bodyTop + float64(len(lines))*lineHeight
 	height := int(math.Ceil(math.Max(quoteWallpaperHeight, bodyBottom+120+footerHeight+padding)))
+	if height > 6000 && style.font != 0 {
+		// A wider typeface must not reject a quote that fit in the original.
+		style.font = 0
+		return drawQuoteCard(q, avatar, style)
+	}
 	if height > 6000 {
 		return nil, fmt.Errorf("слишком много строк для одной карточки — выбери сообщение покороче")
 	}

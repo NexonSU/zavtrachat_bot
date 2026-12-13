@@ -110,7 +110,7 @@ func TestQuoteDiagnosticIsPrivate(t *testing.T) {
 	bot, client := setupTestEnv(t)
 	source := testMessage("Секретное вступление. Не сдавайся.", testUser(77))
 	ctx := testReplyContext(bot, "/quote debug", testUser(100), source)
-	err := quoteWithLookup(bot, ctx, func(*gotgbot.Message) (string, error) { return "Не сдавайся.", nil })
+	err := quoteWithLookup(bot, ctx, func(*gotgbot.Message) (string, error) { return "Не сдавайся.", nil }, quoteStyle{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -47,7 +47,7 @@ func TestQuoteProtectedRefusalAndAdminBypass(t *testing.T) {
 	author.Username = "exampleProtected"
 	source := testMessage("Достаточно длинная цитата.", author)
 	ctx := testReplyContext(bot, "/quote", testUser(42), source)
-	if err := quoteWithLookup(bot, ctx, func(*gotgbot.Message) (string, error) { t.Fatal("blocked quote fetched metadata"); return "", nil }); err != nil {
+	if err := quoteWithLookup(bot, ctx, func(*gotgbot.Message) (string, error) { t.Fatal("blocked quote fetched metadata"); return "", nil }, quoteStyle{}); err != nil {
 		t.Fatal(err)
 	}
 	calls := client.callsFor("sendMessage")
