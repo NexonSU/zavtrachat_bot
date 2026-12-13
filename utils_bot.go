@@ -63,6 +63,7 @@ func BotInit() error {
 	}
 	// Create updater and dispatcher.
 	dispatcher := newBotDispatcher()
+	registerBotHandlers(dispatcher)
 	updater := ext.NewUpdater(dispatcher, &ext.UpdaterOpts{
 		UnhandledErrFunc: ErrorReporting,
 	})

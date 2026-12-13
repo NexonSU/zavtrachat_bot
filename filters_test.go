@@ -728,6 +728,80 @@ func TestBotInit(t *testing.T) {
 	}
 }
 
+func TestBotInitHandlesFirstPolledUpdate(t *testing.T) {
+	setupTestEnv(t)
+
+	oldBot, oldDispatcher, oldUpdater, oldConfig := Bot, BotDispatcher, BotUpdater, Config
+
+	calls := &botAPICalls{}
+	var served sync.Once
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method := path.Base(r.URL.Path)
+		body, _ := io.ReadAll(r.Body)
+		calls.add(method, r.URL.Path, string(body))
+
+		w.Header().Set("Content-Type", "application/json")
+		switch method {
+		case "getMe":
+			fmt.Fprint(w, `{"ok":true,"result":{"id":42,"is_bot":true,"first_name":"test","username":"testbot"}}`)
+		case "getUpdates":
+			first := false
+			served.Do(func() { first = true })
+			if first {
+				fmt.Fprint(w, `{"ok":true,"result":[{"update_id":5,"message":{"message_id":9,"date":1700000000,`+
+					`"chat":{"id":-100,"type":"supergroup","title":"chat"},`+
+					`"from":{"id":55,"is_bot":false,"first_name":"user"},`+
+					`"text":"/ping","entities":[{"type":"bot_command","offset":0,"length":5}]}}]}`)
+				return
+			}
+			time.Sleep(200 * time.Millisecond)
+			fmt.Fprint(w, `{"ok":true,"result":[]}`)
+		case "sendMessage":
+			fmt.Fprint(w, `{"ok":true,"result":{"message_id":1,"date":1700000000,`+
+				`"chat":{"id":-100,"type":"supergroup","title":"chat"},`+
+				`"from":{"id":42,"is_bot":true,"first_name":"test","username":"testbot"}}}`)
+		default:
+			fmt.Fprint(w, `{"ok":true,"result":true}`)
+		}
+	}))
+
+	t.Cleanup(server.Close)
+	t.Cleanup(func() {
+		Bot, BotDispatcher, BotUpdater, Config = oldBot, oldDispatcher, oldUpdater, oldConfig
+	})
+	t.Cleanup(func() {
+		if BotUpdater != nil {
+			BotUpdater.Stop()
+		}
+		time.Sleep(300 * time.Millisecond)
+	})
+
+	Config.BotApiUrl = server.URL
+	Config.Token = "123:abc"
+	Config.AllowedUpdates = []string{"message"}
+	Config.SysAdmin = 0
+	Config.AntiSpamCount = 100
+	Config.EndpointPublicURL, Config.Listen = "", ""
+	Bot, BotDispatcher, BotUpdater = nil, nil, nil
+
+	if err := BotInit(); err != nil {
+		t.Fatalf("BotInit: %v", err)
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		for _, entry := range calls.all() {
+			if entry.method == "sendMessage" && strings.Contains(entry.body, "Pong!") {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the /ping update polled at startup got no answer, calls: %+v", calls.all())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 // TestBotInitWebhook starts the bot in webhook mode: the update endpoint is
 // listening before the webhook is set, the API is told the public URL with the
 // bot username as the path, and updates that do not carry the secret token the
