@@ -175,3 +175,37 @@ func TestRegisteredCallbackFailureReportsPrivately(t *testing.T) {
 	}
 	assertDuelReleased(t)
 }
+
+func TestRegisteredReserveChatRouting(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	Config.AntiSpamCount = 100
+	dispatcher := newBotDispatcher()
+	registerBotHandlers(dispatcher)
+
+	ordinary := testMessage("привет", testUser(42))
+	ordinary.Chat = gotgbot.Chat{Id: Config.ReserveChat, Type: "supergroup"}
+	processTestUpdate(t, dispatcher, bot, &gotgbot.Update{UpdateId: 1, Message: ordinary})
+	time.Sleep(200 * time.Millisecond)
+	unbans := client.callsFor("unbanChatMember")
+	if len(unbans) != 1 || unbans[0].Params["user_id"] != int64(42) {
+		t.Fatalf("ordinary reserve message: unbans = %+v, want the sender 42", unbans)
+	}
+	var saved gotgbot.User
+	if err := DB.First(&saved, 42).Error; err != nil {
+		t.Fatalf("ordinary reserve message: sender not saved: %v", err)
+	}
+
+	client.clearCalls()
+	join := testMessage("", testUser(42))
+	join.Chat = gotgbot.Chat{Id: Config.ReserveChat, Type: "supergroup"}
+	join.NewChatMembers = []gotgbot.User{{Id: 777, FirstName: "Первый"}}
+	processTestUpdate(t, dispatcher, bot, &gotgbot.Update{UpdateId: 2, Message: join})
+	time.Sleep(200 * time.Millisecond)
+	if n := len(client.callsFor("deleteMessage")); n != 1 {
+		t.Fatalf("join message: deleteMessage calls = %d, want 1", n)
+	}
+	unbans = client.callsFor("unbanChatMember")
+	if len(unbans) != 1 || unbans[0].Params["user_id"] != int64(777) {
+		t.Fatalf("join message: unbans = %+v, want only the new member 777", unbans)
+	}
+}
