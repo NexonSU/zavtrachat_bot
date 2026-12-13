@@ -46,7 +46,7 @@ func TestPerformanceMinuteWindows(t *testing.T) {
 		t.Fatalf("bucket reuse: %+v", rows)
 	}
 	// Several ring rotations cannot grow the number of retained buckets.
-	for i := 0; i < 180; i++ {
+	for range 180 {
 		now = now.Add(time.Minute)
 		m.observeQuery(time.Millisecond, false)
 	}
@@ -59,7 +59,7 @@ func TestPerformanceMinuteWindows(t *testing.T) {
 func TestPerfPeriodCommands(t *testing.T) {
 	bot, client := setupTestEnv(t)
 	m := isolatePerformance(t)
-	for i := 0; i < 30; i++ {
+	for i := range 30 {
 		m.observeHandler(fmt.Sprintf("/command_%02d", i), time.Second, false)
 	}
 	m.observeQuery(time.Millisecond, false)

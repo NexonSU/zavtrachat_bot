@@ -61,10 +61,8 @@ func TestStatsPostgresConcurrent(t *testing.T) {
 	errs := make(chan error, 32)
 	ids := make(chan int64, 32)
 	var wg sync.WaitGroup
-	for i := 0; i < 32; i++ {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
+	for i := range 32 {
+		wg.Go(func() {
 			<-start
 			id, err := lookupStatsWord([]string{"кошки", "кошка"}[i%2])
 			if err != nil {
@@ -72,7 +70,7 @@ func TestStatsPostgresConcurrent(t *testing.T) {
 				return
 			}
 			ids <- id
-			for j := 0; j < 20; j++ {
+			for range 20 {
 				batch := []Stats{
 					{StatType: 3, ContextID: 42, DayTimestamp: day, Count: 1},
 					{StatType: 7, ContextID: 42, DayTimestamp: day, Count: 17},
@@ -87,7 +85,7 @@ func TestStatsPostgresConcurrent(t *testing.T) {
 					return
 				}
 			}
-		}(i)
+		})
 	}
 	close(start)
 	wg.Wait()

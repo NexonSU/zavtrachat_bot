@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"html"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -33,26 +34,14 @@ func MentionUser(user *gotgbot.User) string {
 }
 
 func IsAdmin(userid int64) bool {
-	for _, b := range Config.Admins {
-		if b == userid {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(Config.Admins, userid)
 }
 
 func IsAdminOrModer(userid int64) bool {
-	for _, b := range Config.Admins {
-		if b == userid {
-			return true
-		}
+	if slices.Contains(Config.Admins, userid) {
+		return true
 	}
-	for _, b := range Config.Moders {
-		if b == userid {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(Config.Moders, userid)
 }
 
 func RestrictionTimeMessage(seconds int64) string {
@@ -74,7 +63,7 @@ func FindUserInMessage(message gotgbot.Message) (gotgbot.User, error) {
 	if message.ReplyToMessage != nil && message.ReplyToMessage.From != nil {
 		return *message.ReplyToMessage.From, nil
 	} else {
-		for _, arg := range strings.Split(message.Text, " ") {
+		for arg := range strings.SplitSeq(message.Text, " ") {
 			user, err = GetUserFromDB(arg)
 			if err != nil {
 				continue

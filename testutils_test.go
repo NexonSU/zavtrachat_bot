@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"regexp"
 	"strconv"
 	"sync"
@@ -80,9 +81,7 @@ var defaultFakeResults = map[string]json.RawMessage{
 
 func (c *fakeBotClient) RequestWithContext(ctx context.Context, token string, method string, params map[string]any, opts *gotgbot.RequestOpts) (json.RawMessage, error) {
 	stored := make(map[string]any, len(params))
-	for k, v := range params {
-		stored[k] = v
-	}
+	maps.Copy(stored, params)
 	// The whole lookup below reads the recorded calls and the canned answers,
 	// which tests mutate from the test goroutine while handler goroutines are
 	// still calling the API.
@@ -240,7 +239,7 @@ func setupTestEnv(t *testing.T) (*gotgbot.Bot, *fakeBotClient) {
 	Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	client := &fakeBotClient{}
-	bot := &gotgbot.Bot{User: gotgbot.User{Id: 1, IsBot: true, Username: "testbot"}, Token: "TESTTOKEN", BotClient: client}
+	bot := &gotgbot.Bot{Id: 1, IsBot: true, Username: "testbot", Token: "TESTTOKEN", BotClient: client}
 	Bot = bot
 
 	memDBCounter++

@@ -74,7 +74,7 @@ const sweetAvatarY = 750.
 
 func drawSweetSparkles(dc *gg.Context, style sweetSparkleStyle) {
 	dc.SetColor(style.color)
-	for i := 0; i < style.count; i++ {
+	for range style.count {
 		x := float64(34 + rand.IntN(1132))
 		y := float64(34 + rand.IntN(1132))
 		// Keep the artwork clear of the caption and portrait, including their edges.
@@ -87,7 +87,7 @@ func drawSweetSparkles(dc *gg.Context, style sweetSparkleStyle) {
 			dc.Fill()
 			continue
 		}
-		for vertex := 0; vertex < style.points*2; vertex++ {
+		for vertex := range style.points * 2 {
 			angle := math.Pi*float64(vertex)/float64(style.points) - math.Pi/2
 			distance := radius
 			if vertex%2 != 0 {

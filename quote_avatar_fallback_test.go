@@ -151,7 +151,7 @@ func TestQuoteAvatarUsesSameTransportAsBotAPI(t *testing.T) {
 				r.Header.Set("X-Quote-Transport", "configured")
 				return transport.RoundTrip(r)
 			})}, DefaultRequestOpts: &gotgbot.RequestOpts{APIURL: server.URL}}
-			bot := &gotgbot.Bot{User: gotgbot.User{Id: 1}, Token: "TESTTOKEN", BotClient: base}
+			bot := &gotgbot.Bot{Id: 1, Token: "TESTTOKEN", BotClient: base}
 			old := HTTPClientProxy
 			HTTPClientProxy = func(*http.Request) (*url.URL, error) { return url.Parse("http://127.0.0.1:1") }
 			t.Cleanup(func() { HTTPClientProxy = old })

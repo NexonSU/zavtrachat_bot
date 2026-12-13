@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -91,8 +92,8 @@ func ConfigInit() error {
 	}
 
 	cfg.QuoteProtectedUsernames = envList("ZAVTRA_QUOTE_PROTECTED_USERNAMES", strings.Split(quoteProtectedDefaults, ","))
-	for i := len(cfg.QuoteProtectedUsernames) - 1; i >= 0; i-- {
-		if strings.TrimSpace(cfg.QuoteProtectedUsernames[i]) == "" {
+	for i, v := range slices.Backward(cfg.QuoteProtectedUsernames) {
+		if strings.TrimSpace(v) == "" {
 			cfg.QuoteProtectedUsernames = append(cfg.QuoteProtectedUsernames[:i], cfg.QuoteProtectedUsernames[i+1:]...)
 		}
 	}

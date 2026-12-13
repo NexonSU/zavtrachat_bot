@@ -95,10 +95,7 @@ func blessingWithSalvationRoll(bot *gotgbot.Bot, context *ext.Context, roll func
 	duration += 10
 	prependText := ""
 	blessingStateMu.Lock()
-	additionalChance := int(time.Now().Unix() - lastSuicide)
-	if additionalChance > 3600 {
-		additionalChance = 3600
-	}
+	additionalChance := min(int(time.Now().Unix()-lastSuicide), 3600)
 	additionalChance = (3600 - additionalChance) / 360
 	blessingStateMu.Unlock()
 	if context.Message.From.IsPremium {

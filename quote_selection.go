@@ -33,12 +33,12 @@ func quoteForbidden(text string) bool {
 		}
 	}
 	for start := range words {
-		compact := ""
+		var compact strings.Builder
 		for end := start; end < len(words) && end < start+16; end++ {
-			compact += strings.ReplaceAll(strings.ToLower(words[end]), "ё", "е")
+			compact.WriteString(strings.ReplaceAll(strings.ToLower(words[end]), "ё", "е"))
 			var normalized strings.Builder
 			var previous rune
-			for _, r := range compact {
+			for _, r := range compact.String() {
 				if r != previous {
 					normalized.WriteRune(r)
 				}
@@ -47,7 +47,7 @@ func quoteForbidden(text string) bool {
 			if rejectedQuotePhrase.MatchString(normalized.String()) {
 				return true
 			}
-			if len(compact) > 160 {
+			if compact.Len() > 160 {
 				break
 			}
 		}

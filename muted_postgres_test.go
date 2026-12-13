@@ -49,13 +49,11 @@ func TestMutedPostgresPersistence(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	for i := range 16 {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
+		wg.Go(func() {
 			updateID := int64(9001)
 			saveMuteEvent(&MuteEvent{ChatID: Config.Chat, UserID: 42, Muted: true, CompletedAt: 100, TelegramUpdateID: &updateID})
 			saveMuteEvent(&MuteEvent{ChatID: Config.Chat, UserID: int64(1000 + i), Muted: true, Source: "blessing", CompletedAt: 100})
-		}(i)
+		})
 	}
 	wg.Wait()
 	var count int64

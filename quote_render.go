@@ -119,9 +119,9 @@ func quoteDate(timestamp int64) string {
 // Wrap each paragraph and split oversized words. No quote text is truncated.
 func quoteWrap(dc *gg.Context, text string, width float64) []string {
 	var lines []string
-	for _, paragraph := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+	for paragraph := range strings.SplitSeq(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
 		line := ""
-		for _, word := range strings.Fields(paragraph) {
+		for word := range strings.FieldsSeq(paragraph) {
 			candidate := word
 			if line != "" {
 				candidate = line + " " + word
@@ -152,7 +152,7 @@ func quoteWrap(dc *gg.Context, text string, width float64) []string {
 
 func quoteInitials(name string) string {
 	var letters []rune
-	for _, word := range strings.Fields(name) {
+	for word := range strings.FieldsSeq(name) {
 		for _, r := range word {
 			if unicode.IsLetter(r) || unicode.IsDigit(r) {
 				letters = append(letters, unicode.ToUpper(r))

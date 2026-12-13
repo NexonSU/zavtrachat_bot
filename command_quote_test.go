@@ -274,7 +274,7 @@ func TestQuoteTextLayoutAndFonts(t *testing.T) {
 func TestQuoteConcurrentRender(t *testing.T) {
 	t.Parallel()
 	var wg sync.WaitGroup
-	for i := 0; i < 4; i++ {
+	for range 4 {
 		wg.Go(func() {
 			data, err := renderQuote(quoteContent{Text: "Параллельные цитаты 😎", Author: "Тест"}, quoteTestAvatar())
 			if err != nil || len(data) == 0 {

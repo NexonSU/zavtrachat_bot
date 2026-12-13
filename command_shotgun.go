@@ -23,7 +23,7 @@ func Shotgun(bot *gotgbot.Bot, context *ext.Context) error {
 	Remove(bot, context)
 
 	var userID int64
-	command := strings.Split(context.Args()[0], "@")[0]
+	command, _, _ := strings.Cut(context.Args()[0], "@")
 	isMegamlem := command == "/megamlem"
 	header := ""
 	text := ""

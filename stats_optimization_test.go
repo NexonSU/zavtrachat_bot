@@ -120,10 +120,8 @@ func TestStatsWordsConcurrentColdLookup(t *testing.T) {
 	errs := make(chan error, 32)
 	ids := make(chan int64, 32)
 	var wg sync.WaitGroup
-	for i := 0; i < 32; i++ {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
+	for i := range 32 {
+		wg.Go(func() {
 			<-start
 			word := []string{"кошки", "кошка"}[i%2]
 			id, err := lookupStatsWord(word)
@@ -134,7 +132,7 @@ func TestStatsWordsConcurrentColdLookup(t *testing.T) {
 				errs <- err
 			}
 			ids <- id
-		}(i)
+		})
 	}
 	close(start)
 	wg.Wait()
@@ -168,18 +166,16 @@ func TestStatsConcurrentNewCounter(t *testing.T) {
 	start := make(chan struct{})
 	errs := make(chan error, 32)
 	var wg sync.WaitGroup
-	for i := 0; i < 32; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 32 {
+		wg.Go(func() {
 			<-start
-			for j := 0; j < 20; j++ {
+			for range 20 {
 				if err := statsAdd(8, day, 42, 3); err != nil {
 					errs <- err
 					return
 				}
 			}
-		}()
+		})
 	}
 	close(start)
 	wg.Wait()

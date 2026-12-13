@@ -63,10 +63,8 @@ func AI(bot *gotgbot.Bot, context *ext.Context) error {
 			inputParts = append(inputParts, schema.MessageInputPart{
 				Type: schema.ChatMessagePartTypeImageURL,
 				Image: &schema.MessageInputImage{
-					MessagePartCommon: schema.MessagePartCommon{
-						Base64Data: toPtr(b64),
-						MIMEType:   mimeType,
-					},
+					Base64Data: new(b64),
+					MIMEType:   mimeType,
 				},
 			})
 		}
@@ -83,10 +81,8 @@ func AI(bot *gotgbot.Bot, context *ext.Context) error {
 				inputParts = append(inputParts, schema.MessageInputPart{
 					Type: schema.ChatMessagePartTypeImageURL,
 					Image: &schema.MessageInputImage{
-						MessagePartCommon: schema.MessagePartCommon{
-							Base64Data: toPtr(b64),
-							MIMEType:   mimeType,
-						},
+						Base64Data: new(b64),
+						MIMEType:   mimeType,
 					},
 				})
 			}

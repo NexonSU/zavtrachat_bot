@@ -1,6 +1,8 @@
 package main
 
 import (
+	"strings"
+
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	"golang.org/x/text/language"
@@ -16,7 +18,8 @@ func Pidorall(bot *gotgbot.Bot, context *ext.Context) error {
 	var i = 0
 	var username string
 	var count int64
-	var pidorall = "Топ-10 пидоров за всё время:\n\n"
+	var pidorall strings.Builder
+	pidorall.WriteString("Топ-10 пидоров за всё время:\n\n")
 	result, err := DB.Select("username, COUNT(*) as count").Table("pidor_stats, pidor_lists").Where("pidor_stats.user_id=pidor_lists.id").Group("user_id, pidor_lists.username").Order("count DESC").Limit(10).Rows()
 	if err != nil {
 		return err
@@ -28,10 +31,10 @@ func Pidorall(bot *gotgbot.Bot, context *ext.Context) error {
 			return err
 		}
 		i++
-		pidorall += prt.Sprintf("%v. %v - %d %v\n", i, username, count, ruPlural(count, "раз", "раза", "раз"))
+		pidorall.WriteString(prt.Sprintf("%v. %v - %d %v\n", i, username, count, ruPlural(count, "раз", "раза", "раз")))
 	}
 	DB.Model(PidorList{}).Count(&count)
-	pidorall += prt.Sprintf("\nВсего участников — %v", count)
-	_, err = context.Message.Reply(bot, pidorall, &gotgbot.SendMessageOpts{ParseMode: gotgbot.ParseModeHTML})
+	pidorall.WriteString(prt.Sprintf("\nВсего участников — %v", count))
+	_, err = context.Message.Reply(bot, pidorall.String(), &gotgbot.SendMessageOpts{ParseMode: gotgbot.ParseModeHTML})
 	return err
 }

@@ -48,7 +48,7 @@ type gameWordForms struct{ male, female string }
 
 var gamePhraseWords = func() map[string]gameWordForms {
 	words := make(map[string]gameWordForms)
-	for _, male := range strings.Fields(`
+	for male := range strings.FieldsSeq(`
 		сел присел упал пал попал прыгнул спрыгнул запрыгнул отскочил
 		выжил ожил спал уснул заснул встал летел полетел улетел прилетел
 		взлетел отлетел взял принял поднял сделал сказал забыл решил
@@ -59,7 +59,7 @@ var gamePhraseWords = func() map[string]gameWordForms {
 		pair := gameWordForms{male, male + "а"}
 		words[pair.male], words[pair.female] = pair, pair
 	}
-	for _, forms := range strings.Fields(`
+	for forms := range strings.FieldsSeq(`
 		пришёл/пришла пришел/пришла ушёл/ушла ушел/ушла нашёл/нашла нашел/нашла
 		пошёл/пошла пошел/пошла вышел/вышла зашёл/зашла зашел/зашла
 		дошёл/дошла дошел/дошла прошёл/прошла прошел/прошла
@@ -184,4 +184,3 @@ func savePhraseVariants(row any, explicit bool) error {
 	}
 	return DB.Create(row).Error
 }
-

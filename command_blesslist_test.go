@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -49,9 +50,9 @@ func blessLastView(t *testing.T, client *fakeBotClient) fakeCall {
 	t.Helper()
 	client.mu.Lock()
 	defer client.mu.Unlock()
-	for i := len(client.Calls) - 1; i >= 0; i-- {
-		if client.Calls[i].Method == "sendMessage" || client.Calls[i].Method == "editMessageText" {
-			return client.Calls[i]
+	for _, v := range slices.Backward(client.Calls) {
+		if v.Method == "sendMessage" || v.Method == "editMessageText" {
+			return v
 		}
 	}
 	t.Fatal("no list view was sent")
@@ -145,8 +146,8 @@ func TestBlessListAccess(t *testing.T) {
 }
 
 func TestBlessListPaginationAndCancel(t *testing.T) {
-	var texts []string
-	for i := 0; i < 12; i++ {
+	texts := make([]string, 0, 12)
+	for i := range 12 {
 		texts = append(texts, fmt.Sprintf("фраза %02d", i))
 	}
 	bot, client := setupBlessListTest(t, texts...)
@@ -383,12 +384,10 @@ func TestBlessListConcurrentConfirmation(t *testing.T) {
 	blessClick(bot, blessButton(t, client, "Удалить №1"), 100, 100, 555, "private")
 	button := blessButton(t, client, "Да, удалить")
 	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 8 {
+		wg.Go(func() {
 			blessClick(bot, button, 100, 100, 555, "private")
-		}()
+		})
 	}
 	wg.Wait()
 	if blessCount(t) != 2 {
@@ -402,15 +401,13 @@ func TestBlessListConcurrentLastPhrases(t *testing.T) {
 	var wg sync.WaitGroup
 	results := make(chan string, 2)
 	for _, text := range []string{"а", "б"} {
-		wg.Add(1)
-		go func(text string) {
-			defer wg.Done()
+		wg.Go(func() {
 			<-start
 			status, err := deleteBlessListText(text)
 			if err == nil {
 				results <- status
 			}
-		}(text)
+		})
 	}
 	close(start)
 	wg.Wait()
@@ -430,7 +427,7 @@ func TestBlessListConcurrentLastPhrases(t *testing.T) {
 
 func TestBlessListViewBounded(t *testing.T) {
 	setupBlessListTest(t, "а")
-	for i := 0; i < blessListSessionLimit+20; i++ {
+	for i := range blessListSessionLimit + 20 {
 		rememberBlessListView(fmt.Sprint(i), blessListView{ownerID: 100, messageID: int64(i + 1)})
 	}
 	if len(blessListViews.views) != blessListSessionLimit {

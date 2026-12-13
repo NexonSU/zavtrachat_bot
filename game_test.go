@@ -152,7 +152,7 @@ func TestPidordel(t *testing.T) {
 func TestPidorstats(t *testing.T) {
 	bot, client := setupTestEnv(t)
 	DB.Create(&PidorList{Id: 777, Username: "target", FirstName: "Цель"})
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		DB.Create(&PidorStats{UserID: 777, Date: time.Now()})
 	}
 

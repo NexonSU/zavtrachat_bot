@@ -9,7 +9,7 @@ import (
 func TestAntispamSlowReportDoesNotBlockOtherUpdates(t *testing.T) {
 	bot, client := setupTestEnv(t)
 	m := NewGlobalMiddleware()
-	for i := 0; i < Config.AntiSpamCount; i++ {
+	for range Config.AntiSpamCount {
 		if err := m.HandleUpdate(bot, testContext(bot, "привет", testUser(42))); err != nil {
 			t.Fatal(err)
 		}
@@ -30,11 +30,9 @@ func TestAntispamSlowReportDoesNotBlockOtherUpdates(t *testing.T) {
 		workers.Wait() // Finish before setupTestEnv restores the globals.
 	})
 	launch := func(userID int64, done chan<- error) {
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
+		workers.Go(func() {
 			done <- m.HandleUpdate(bot, testContext(bot, "привет", testUser(userID)))
-		}()
+		})
 	}
 	reportDone := make(chan error, 1)
 	launch(42, reportDone)
@@ -81,12 +79,10 @@ func TestAntispamConcurrentUpdatesKeepOneReport(t *testing.T) {
 	results := make(chan error, count)
 	var workers sync.WaitGroup
 	for range count {
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
+		workers.Go(func() {
 			<-start
 			results <- m.HandleUpdate(bot, testContext(bot, "привет", testUser(42)))
-		}()
+		})
 	}
 	close(start)
 	workers.Wait()
@@ -107,7 +103,7 @@ func TestAntispamThresholdAndCooldownBoundaries(t *testing.T) {
 	setupTestEnv(t)
 	m := NewGlobalMiddleware()
 	base := time.Unix(1800000000, 0)
-	for i := 0; i < Config.AntiSpamCount; i++ {
+	for range Config.AntiSpamCount {
 		if m.recordAntispamUpdate(42, base) {
 			t.Fatalf("reported before %d earlier updates", Config.AntiSpamCount)
 		}

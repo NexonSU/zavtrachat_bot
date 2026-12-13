@@ -167,7 +167,7 @@ func TestBlessing(t *testing.T) {
 	// Burst: the 4th blessing in a row sends the suicide video instead of text.
 	client.Calls = nil
 	resetSuicideState()
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		if err := Blessing(bot, testContext(bot, "/blessing", testUser(42))); err != nil {
 			t.Fatalf("Blessing (burst %d): %v", i+1, err)
 		}

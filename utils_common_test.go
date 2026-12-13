@@ -69,7 +69,7 @@ func TestRandInt(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			seen := make(map[int]bool)
-			for i := 0; i < 1000; i++ {
+			for range 1000 {
 				v := RandInt(tt.min, tt.max)
 				if v < tt.min || v > tt.max {
 					t.Fatalf("RandInt(%d, %d) = %d, out of range", tt.min, tt.max, v)
@@ -418,7 +418,7 @@ func ffprobeStreamValues(t *testing.T, path string, entry string) []string {
 		t.Fatalf("ffprobe stream=%s of %v: %v\n%s", entry, path, err, out)
 	}
 	var values []string
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
 		if line != "" {
 			values = append(values, strings.TrimSpace(line))
 		}
@@ -557,11 +557,9 @@ func TestFFmpegConvertConcurrentSameName(t *testing.T) {
 	errs := make([]error, runs)
 	var wg sync.WaitGroup
 	for i := range media {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
+		wg.Go(func() {
 			errs[i] = FFmpegConvert(testContext(bot, "/convert", testUser(42)), media[i], "mp4")
-		}(i)
+		})
 	}
 	wg.Wait()
 

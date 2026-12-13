@@ -85,7 +85,7 @@ func protoDownload(base context.Context, fn func(ctx context.Context) error) err
 // change nothing on the server, so repeating them is safe.
 func protoRetry(base context.Context, attempts int, fn func(ctx context.Context) error) error {
 	var err error
-	for i := 0; i < attempts; i++ {
+	for range attempts {
 		if err = protoCall(base, fn); err == nil {
 			return nil
 		}

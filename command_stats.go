@@ -109,7 +109,8 @@ func StatsTop(bot *gotgbot.Bot, context *ext.Context) error {
 		}
 	}
 
-	text := fmt.Sprintf("Топ-10 %v %v:\n\n", kind.title, period)
+	var text strings.Builder
+	fmt.Fprintf(&text, "Топ-10 %v %v:\n\n", kind.title, period)
 	for i, row := range rows {
 		name := strconv.FormatInt(row.ContextID, 10)
 		if fullName, ok := names[row.ContextID]; ok {
@@ -134,7 +135,7 @@ func StatsTop(bot *gotgbot.Bot, context *ext.Context) error {
 			name = row.Word
 			value = fmt.Sprintf("%d %v", row.Total, ruPlural(row.Total, "раз", "раза", "раз"))
 		}
-		text += fmt.Sprintf("%v. %v - %v\n", i+1, name, value)
+		fmt.Fprintf(&text, "%v. %v - %v\n", i+1, name, value)
 	}
-	return Reply(text, *context)
+	return Reply(text.String(), *context)
 }
