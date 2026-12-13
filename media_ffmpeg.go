@@ -5,7 +5,6 @@ package main
 
 import (
 	cntx "context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -35,23 +34,12 @@ func FFmpegConvert(context *ext.Context, media Media, targetType string) error {
 	defaultKwArgs := ffmpeg.KwArgs{"loglevel": "fatal", "hide_banner": ""}
 	name := media.FileName
 
-	if _, err := os.Stat(media.FilePath); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			workdir, err := os.MkdirTemp(os.TempDir(), "zavtra-convert-*")
-			if err != nil {
-				return err
-			}
-			defer os.RemoveAll(workdir)
-			remotePath := media.FilePath
-			media.FilePath = filepath.Join(workdir, "input")
-			err = DownloadFile(media.FilePath, fmt.Sprintf("https://api.telegram.org/file/bot%v/%v", Config.Token, remotePath))
-			if err != nil {
-				return err
-			}
-		} else {
-			return err
-		}
+	input, cleanupInput, err := mediaInputFile(jobCtx, Bot, media)
+	if err != nil {
+		return err
 	}
+	defer cleanupInput()
+	media.FilePath = input
 
 	probeCtx, cancelProbe := cntx.WithTimeout(jobCtx, 5*time.Second)
 	defer cancelProbe()

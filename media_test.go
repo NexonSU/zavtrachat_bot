@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -399,109 +401,101 @@ func TestMp3LocalSource(t *testing.T) {
 
 // TestFFmpegRemoteMedia covers the branch of FFmpegConvert that every real
 // conversion takes: the Bot API answers with a file_path the process does not
-// have, so the file is downloaded from the Telegram file server over TLS,
-// converted, and the downloaded input is removed afterwards.
+// have, so the file is downloaded from the configured Bot API file server
+// through the bot's own transport, converted, and the downloaded input is
+// removed afterwards.
 func TestFFmpegRemoteMedia(t *testing.T) {
-	bot, client := setupTestEnv(t)
-
-	source := ffmpegMedia(t, "video")
-	data, err := os.ReadFile(source)
-	if err != nil {
-		t.Fatalf("generated media: %v", err)
-	}
-
-	// A path under the temp dir that does not exist yet: FFmpegConvert creates
-	// the directory and downloads the file into it.
-	remote := filepath.Join(t.TempDir(), "remote", "video.mp4")
-	client.setResult("getFile", json.RawMessage(fmt.Sprintf(`{"file_path":%q,"file_size":%d}`, remote, len(data))))
-
-	oldToken := Config.Token
-	t.Cleanup(func() { Config.Token = oldToken })
-	Config.Token = "TESTTOKEN"
-
-	var mu sync.Mutex
-	var paths []string
-	stubTLSProxy(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Host != "api.telegram.org" {
-			http.Error(w, "unexpected host "+r.Host, http.StatusNotFound)
-			return
-		}
-		mu.Lock()
-		paths = append(paths, r.URL.Path)
-		mu.Unlock()
-		if !strings.Contains(r.URL.Path, "/file/botTESTTOKEN/") {
-			http.Error(w, "unexpected path "+r.URL.Path, http.StatusNotFound)
-			return
-		}
-		w.Write(data)
-	})
-
-	reply := &gotgbot.Message{Video: &gotgbot.Video{FileId: "vid1"}}
-	if err := Convert(bot, testReplyContext(bot, "/convert gif", testUser(42), reply)); err != nil {
-		t.Fatalf("Convert (remote file): %v", err)
-	}
-	if calls := client.callsFor("sendAnimation"); len(calls) != 1 {
-		t.Errorf("Convert (remote file): sendAnimation calls = %d, want 1", len(calls))
-	}
-
-	mu.Lock()
-	defer mu.Unlock()
-	if len(paths) == 0 {
-		t.Errorf("Convert (remote file): the Telegram file server was never asked, want a download")
-	}
-	for _, p := range paths {
-		if !strings.Contains(p, remote) {
-			t.Errorf("Convert (remote file): download path = %q, want it to end at %v", p, remote)
-		}
-	}
-
-	// The downloaded input is cleaned up like the conversion result.
-	if _, err := os.Stat(remote); !os.IsNotExist(err) {
-		t.Errorf("Convert (remote file): the downloaded input %v was left behind (stat: %v)", remote, err)
+	for _, absolute := range []bool{false, true} {
+		t.Run(strconv.FormatBool(absolute), func(t *testing.T) {
+			setupTestEnv(t)
+			data, err := os.ReadFile(ffmpegMedia(t, "video"))
+			if err != nil {
+				t.Fatalf("generated media: %v", err)
+			}
+			bot, downloads, sent := remoteConvertBot(t, absolute, data, http.StatusOK)
+			reply := &gotgbot.Message{Video: &gotgbot.Video{FileId: "vid1"}}
+			if err := Convert(bot, testReplyContext(bot, "/convert gif", testUser(42), reply)); err != nil {
+				t.Fatalf("Convert (remote file): %v", err)
+			}
+			if downloads.Load() != 1 || sent.Load() != 1 {
+				t.Fatalf("Convert (remote file): downloads = %d, sendAnimation = %d, want 1 and 1", downloads.Load(), sent.Load())
+			}
+			assertTempDirEmpty(t)
+		})
 	}
 }
 
-// TestFFmpegRemoteMediaFailure covers the two ways the download of a media file
-// ends in an error: the file server refuses the request, and the path the Bot
-// API returned is unstatable for a reason other than "missing" (its parent is a
-// regular file), which is not treated as a file to download.
+// TestFFmpegRemoteMediaFailure covers a download the file server refuses: the
+// conversion stops with the download error and leaves nothing behind.
 func TestFFmpegRemoteMediaFailure(t *testing.T) {
-	bot, client := setupTestEnv(t)
-
-	oldToken := Config.Token
-	t.Cleanup(func() { Config.Token = oldToken })
-	Config.Token = "TESTTOKEN"
-
+	setupTestEnv(t)
+	bot, downloads, sent := remoteConvertBot(t, false, nil, http.StatusNotFound)
 	reply := &gotgbot.Message{Video: &gotgbot.Video{FileId: "vid1"}}
+	err := Convert(bot, testReplyContext(bot, "/convert gif", testUser(42), reply))
+	if err == nil || !strings.Contains(err.Error(), "HTTP 404") {
+		t.Errorf("Convert (expired file): err = %v, want the download error", err)
+	}
+	if err != nil && strings.Contains(err.Error(), "TESTTOKEN") {
+		t.Errorf("Convert (expired file): error leaked the token: %v", err)
+	}
+	if downloads.Load() == 0 || sent.Load() != 0 {
+		t.Errorf("Convert (expired file): downloads = %d, sendAnimation = %d, want a download attempt and no result", downloads.Load(), sent.Load())
+	}
+	assertTempDirEmpty(t)
+}
 
-	// The file server refuses: the conversion stops with the download error.
-	remote := filepath.Join(t.TempDir(), "remote", "video.mp4")
-	client.setResult("getFile", json.RawMessage(fmt.Sprintf(`{"file_path":%q,"file_size":1}`, remote)))
-	stubTLSProxy(t, func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "file reference has expired", http.StatusNotFound)
+func remoteConvertBot(t *testing.T, absolute bool, data []byte, status int) (*gotgbot.Bot, *atomic.Int32, *atomic.Int32) {
+	t.Helper()
+	path := "videos/file_1.mp4"
+	if absolute {
+		path = "/api/container/TESTTOKEN/" + path
+	}
+	var downloads, sent atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Media-Transport") != "configured" {
+			http.Error(w, "missing API transport", http.StatusForbidden)
+			return
+		}
+		switch r.URL.Path {
+		case "/botTESTTOKEN/getFile":
+			fmt.Fprintf(w, `{"ok":true,"result":{"file_path":%q,"file_size":%d}}`, path, len(data))
+		case "/file/botTESTTOKEN/videos/file_1.mp4":
+			downloads.Add(1)
+			if status != http.StatusOK {
+				http.Error(w, "file reference has expired", status)
+				return
+			}
+			w.Write(data)
+		case "/botTESTTOKEN/sendAnimation":
+			sent.Add(1)
+			fmt.Fprint(w, `{"ok":true,"result":{"message_id":1}}`)
+		case "/botTESTTOKEN/sendChatAction":
+			fmt.Fprint(w, `{"ok":true,"result":true}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	client := *server.Client()
+	transport := client.Transport
+	client.Transport = quoteAvatarRoundTrip(func(r *http.Request) (*http.Response, error) {
+		r.Header.Set("X-Media-Transport", "configured")
+		return transport.RoundTrip(r)
 	})
+	bot := &gotgbot.Bot{Id: 1, Token: "TESTTOKEN", BotClient: &gotgbot.BaseBotClient{
+		Client: client, DefaultRequestOpts: &gotgbot.RequestOpts{APIURL: server.URL},
+	}}
+	Bot = bot
+	Config.Token = "TESTTOKEN"
+	t.Setenv("TMPDIR", t.TempDir())
+	return bot, &downloads, &sent
+}
 
-	if err := Convert(bot, testReplyContext(bot, "/convert gif", testUser(42), reply)); err == nil {
-		t.Errorf("Convert (expired file): err = nil, want the download error")
-	}
-	if calls := client.callsFor("sendAnimation"); len(calls) != 0 {
-		t.Errorf("Convert (expired file): sendAnimation calls = %d, want 0", len(calls))
-	}
-
-	// The parent of the path is a regular file: os.Stat reports ENOTDIR, which
-	// is not os.ErrNotExist, so nothing is downloaded and nothing is converted.
-	notadir := filepath.Join(t.TempDir(), "notadir")
-	if err := os.WriteFile(notadir, []byte("not a directory"), 0o644); err != nil {
-		t.Fatalf("write stub file: %v", err)
-	}
-	client.setResult("getFile", json.RawMessage(fmt.Sprintf(`{"file_path":%q,"file_size":1}`, filepath.Join(notadir, "video.mp4"))))
-	client.clearCalls()
-
-	if err := Convert(bot, testReplyContext(bot, "/convert gif", testUser(42), reply)); err == nil {
-		t.Errorf("Convert (unstatable path): err = nil, want the stat error")
-	}
-	if calls := client.callsFor("sendAnimation"); len(calls) != 0 {
-		t.Errorf("Convert (unstatable path): sendAnimation calls = %d, want 0", len(calls))
+func assertTempDirEmpty(t *testing.T) {
+	t.Helper()
+	entries, err := os.ReadDir(os.TempDir())
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("temporary files were left behind: %v, %v", entries, err)
 	}
 }
 

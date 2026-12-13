@@ -325,10 +325,9 @@ never reaches the image (`.dockerignore`).
 Lists are comma separated (spaces and `;` separate as well). Values with spaces, `$`, `#` or newlines go
 in double quotes: `ZAVTRA_AI_SYSTEM="first line\nsecond line"`.
 
-If a media file is unavailable on disk, `/distort` tries to download it through
-the configured Bot API. The fallback for `/convert`, `/invert`, `/reverse` and
-`/loop` uses the public `api.telegram.org`. If those files are available only
-on a self-hosted server, give the bot access to that server's file directory.
+If a media file is unavailable on disk, `/distort`, `/convert`, `/invert`,
+`/reverse` and `/loop` download it through the configured Bot API with the same
+client the API requests use, within the job's time limit.
 
 ## Running
 
