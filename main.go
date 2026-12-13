@@ -214,9 +214,8 @@ func registerBotHandlers(dispatcher *ext.Dispatcher) {
 }
 
 func main() {
-	Logger = slog.Default()
-	slog.SetDefault(Logger)
 	slog.SetLogLoggerLevel(slog.LevelDebug)
+	Logger = newRedactingLogger(slog.Default().Handler())
 	slog.Info("init: config")
 	err := ConfigInit()
 	if err != nil {

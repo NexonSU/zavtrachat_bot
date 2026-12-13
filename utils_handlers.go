@@ -89,6 +89,10 @@ func OnText(bot *gotgbot.Bot, context *ext.Context) error {
 		ErrorReporting(err)
 	}
 
+	if context.Message.Chat.Id != Config.Chat {
+		return nil
+	}
+
 	//update StatsDays(1), StatsHours(2), StatsUsers(3), StatsWords(4), StatsWeekday(5)
 	startOfDay := GetStartOfDay()
 	timeNow := time.Now().Local()
