@@ -125,14 +125,16 @@ func TestInvert(t *testing.T) {
 
 	// A photo has no reverse filter, and neither has a static sticker.
 	for _, c := range []struct {
-		name  string
-		reply *gotgbot.Message
+		name, command string
+		reply         *gotgbot.Message
 	}{
-		{"photo", &gotgbot.Message{Photo: []gotgbot.PhotoSize{{FileId: "pho1", FileSize: 10}}}},
-		{"static sticker", &gotgbot.Message{Sticker: &gotgbot.Sticker{FileId: "stk1"}}},
+		{"photo", "/invert", &gotgbot.Message{Photo: []gotgbot.PhotoSize{{FileId: "pho1", FileSize: 10}}}},
+		{"static sticker", "/invert", &gotgbot.Message{Sticker: &gotgbot.Sticker{FileId: "stk1"}}},
+		{"video as sticker", "/invert webm", &gotgbot.Message{Video: &gotgbot.Video{FileId: "vid1"}}},
+		{"video as explicit sticker", "/invert sticker", &gotgbot.Message{Video: &gotgbot.Video{FileId: "vid1"}}},
 	} {
 		client.clearCalls()
-		if err := Invert(bot, testReplyContext(bot, "/invert", testUser(42), c.reply)); err != nil {
+		if err := Invert(bot, testReplyContext(bot, c.command, testUser(42), c.reply)); err != nil {
 			t.Fatalf("Invert (%s): %v", c.name, err)
 		}
 		texts = client.sentTexts()

@@ -45,7 +45,7 @@ func Invert(bot *gotgbot.Bot, context *ext.Context) error {
 	targetArg = targetArg + "_reverse"
 
 	if targetArg == "sticker_reverse" {
-		if !context.Message.ReplyToMessage.Sticker.IsVideo {
+		if sticker := context.Message.ReplyToMessage.Sticker; sticker == nil || !sticker.IsVideo {
 			return Reply("Неподдерживаемая операция", *context)
 		}
 	}
