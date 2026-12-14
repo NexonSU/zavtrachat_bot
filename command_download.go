@@ -6,7 +6,6 @@ import (
 	"html"
 	"os"
 	"strings"
-	"unicode/utf16"
 
 	"github.com/NexonSU/go-ytdlp"
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -145,15 +144,4 @@ func downloadCaption(title string, description *string) string {
 		text, suffix = cut, "..."
 	}
 	return html.EscapeString(title) + "\n<blockquote expandable>" + html.EscapeString(text) + suffix + "</blockquote>"
-}
-
-func truncateUTF16(s string, limit int) (string, bool) {
-	units := 0
-	for i, r := range s {
-		units += utf16.RuneLen(r)
-		if units > limit {
-			return s[:i], true
-		}
-	}
-	return s, false
 }

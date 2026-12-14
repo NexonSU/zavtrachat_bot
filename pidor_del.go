@@ -13,7 +13,7 @@ func Pidordel(bot *gotgbot.Bot, context *ext.Context) error {
 		return Denied(bot, context)
 	}
 	var pidor PidorList
-	user, err := FindCommandTarget(*context.Message, context.Args())
+	user, err := FindCommandTarget(context.Message)
 	if err != nil {
 		return err
 	}

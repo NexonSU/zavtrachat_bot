@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"unicode/utf16"
 )
 
 func RandInt(min int, max int) int {
@@ -95,4 +96,15 @@ func MarshalOmitEmptyAll(v any) ([]byte, error) {
 	}
 
 	return json.Marshal(resultMap)
+}
+
+func truncateUTF16(s string, limit int) (string, bool) {
+	units := 0
+	for i, r := range s {
+		units += utf16.RuneLen(r)
+		if units > limit {
+			return s[:i], true
+		}
+	}
+	return s, false
 }

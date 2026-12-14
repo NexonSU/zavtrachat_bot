@@ -12,10 +12,10 @@ func Kick(bot *gotgbot.Bot, context *ext.Context) error {
 	if !IsAdminOrModer(context.Message.From.Id) {
 		return Denied(bot, context)
 	}
-	if (context.Message.ReplyToMessage == nil && len(context.Args()) == 1) || (context.Message.ReplyToMessage != nil && len(context.Args()) != 1) {
+	if context.Message.ReplyToMessage == nil && len(context.Args()) < 2 {
 		return Reply("Пример использования: <code>/kick {ID или никнейм}</code>\nИли отправь в ответ на какое-либо сообщение <code>/kick</code>", *context)
 	}
-	target, err := FindCommandTarget(*context.Message, context.Args())
+	target, err := FindCommandTarget(context.Message)
 	if err != nil {
 		return err
 	}
@@ -29,5 +29,5 @@ func Kick(bot *gotgbot.Bot, context *ext.Context) error {
 	if err != nil {
 		return err
 	}
-	return Reply(fmt.Sprintf("Пользователь <a href=\"tg://user?id=%v\">%v</a> исключен.", target.Id, UserFullName(&target)), *context)
+	return Reply(fmt.Sprintf("Пользователь %s исключен.", MentionUser(&target)), *context)
 }

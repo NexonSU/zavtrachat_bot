@@ -28,10 +28,12 @@ type MuteEvent struct {
 	TelegramUpdateID *int64 `gorm:"uniqueIndex"`
 }
 
+const maxTemporaryRestrictionSeconds = 366 * 86400
+
 func normalizedMuteUntil(until, now int64) int64 {
 	// Telegram treats restrictions shorter than 30 seconds or longer than
-	// 366 days as permanent. Keep the API request itself unchanged.
-	if until == 0 || until-now < 30 || until-now > 366*86400 {
+	// 366 days as permanent.
+	if until == 0 || until-now < 30 || until-now > maxTemporaryRestrictionSeconds {
 		return 0
 	}
 	return until

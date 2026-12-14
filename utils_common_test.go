@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
+	"gorm.io/gorm"
 )
 
 func TestUserFullName(t *testing.T) {
@@ -912,7 +913,11 @@ func TestGetUserFromDB(t *testing.T) {
 	if user, err := GetUserFromDB("@"); err == nil {
 		t.Errorf("GetUserFromDB(@) = %+v, want the not-found error", user)
 	}
-	if user, err := GetUserFromDB("@ghost"); err == nil {
-		t.Errorf("GetUserFromDB(@ghost) = %+v, want the missing row error", user)
+	if _, err := GetUserFromDB("@ghost"); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Errorf("GetUserFromDB(@ghost): got %v, want gorm.ErrRecordNotFound", err)
+	}
+	seedUser(78, "vavka", "Другой")
+	if _, err := GetUserFromDB("@Vavka"); err == nil || errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Errorf("GetUserFromDB(@Vavka): got %v, want an ambiguous username error", err)
 	}
 }
