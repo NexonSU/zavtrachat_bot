@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"html"
 	"strings"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -33,7 +34,7 @@ func BlessingTop(bot *gotgbot.Bot, context *ext.Context) error {
 			}
 		}
 		i++
-		fmt.Fprintf(&text, "%v. %v - %d %v\n", i, userIdStr, count, ruPlural(count, "раз", "раза", "раз"))
+		fmt.Fprintf(&text, "%v. %v - %d %v\n", i, html.EscapeString(userIdStr), count, ruPlural(count, "раз", "раза", "раз"))
 	}
 	_, err = context.Message.Reply(bot, text.String(), &gotgbot.SendMessageOpts{ParseMode: gotgbot.ParseModeHTML})
 	return err

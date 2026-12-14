@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"html"
 	"strconv"
 	"strings"
 
@@ -114,7 +115,7 @@ func StatsTop(bot *gotgbot.Bot, context *ext.Context) error {
 	for i, row := range rows {
 		name := strconv.FormatInt(row.ContextID, 10)
 		if fullName, ok := names[row.ContextID]; ok {
-			name = fullName
+			name = html.EscapeString(fullName)
 		}
 		var value string
 		switch kind.statType {
@@ -132,7 +133,7 @@ func StatsTop(bot *gotgbot.Bot, context *ext.Context) error {
 		case 3:
 			value = fmt.Sprintf("%d %v", row.Total, ruPlural(row.Total, "сообщение", "сообщения", "сообщений"))
 		case 4:
-			name = row.Word
+			name = html.EscapeString(row.Word)
 			value = fmt.Sprintf("%d %v", row.Total, ruPlural(row.Total, "раз", "раза", "раз"))
 		}
 		fmt.Fprintf(&text, "%v. %v - %v\n", i+1, name, value)

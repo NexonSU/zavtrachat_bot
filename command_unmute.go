@@ -13,10 +13,10 @@ func Unmute(bot *gotgbot.Bot, context *ext.Context) error {
 	if !IsAdminOrModer(context.Message.From.Id) {
 		return Denied(bot, context)
 	}
-	if (context.Message.ReplyToMessage == nil && len(context.Args()) != 2) || (context.Message.ReplyToMessage != nil && len(context.Args()) != 1) {
+	if context.Message.ReplyToMessage == nil && len(context.Args()) < 2 {
 		return Reply("Пример использования: <code>/unmute {ID или никнейм}</code>\nИли отправь в ответ на какое-либо сообщение <code>/unmute</code>", *context)
 	}
-	target, err := FindUserInMessage(*context.Message)
+	target, err := FindCommandTarget(context.Message)
 	if err != nil {
 		return err
 	}
@@ -37,5 +37,5 @@ func Unmute(bot *gotgbot.Bot, context *ext.Context) error {
 	if err != nil {
 		return err
 	}
-	return Reply(fmt.Sprintf("<a href=\"tg://user?id=%v\">%v</a> снова может отправлять сообщения в чат.", target.Id, UserFullName(&target)), *context)
+	return Reply(fmt.Sprintf("%s снова может отправлять сообщения в чат.", MentionUser(&target)), *context)
 }

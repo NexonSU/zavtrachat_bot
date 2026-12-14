@@ -146,7 +146,7 @@ func TestCheckUserBan(t *testing.T) {
 		t.Fatalf("CheckUserBan (restricted): %v", err)
 	}
 	texts = client.sentTexts()
-	if len(texts) != 1 || !strings.Contains(texts[0], "умир") {
+	if len(texts) != 1 || !strings.Contains(texts[0], "умир") || !strings.Contains(texts[0], "бессрочное") {
 		t.Errorf("CheckUserBan (restricted) sent %q, want muted warning", texts)
 	}
 
@@ -158,6 +158,27 @@ func TestCheckUserBan(t *testing.T) {
 	}
 	if texts := client.sentTexts(); len(texts) != 0 {
 		t.Errorf("CheckUserBan (member) sent %q, want nothing", texts)
+	}
+}
+
+func TestCheckUserBanDeadline(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	ctx := testReplyContext(bot, "привет", testUser(42), testMessage("hi", &targetUser))
+	for _, status := range []string{"kicked", "restricted"} {
+		for _, seconds := range []int64{-1, 90} {
+			client.clearCalls()
+			client.setResult("getChatMember", []byte(fmt.Sprintf(`{"status":%q,"user":{"id":777,"first_name":"Тест"},"until_date":%d}`, status, time.Now().Unix()+seconds)))
+			if err := CheckUserBan(bot, ctx); err != nil {
+				t.Fatal(err)
+			}
+			texts := client.sentTexts()
+			if seconds < 0 && len(texts) != 0 {
+				t.Errorf("expired %s: %q", status, texts)
+			}
+			if seconds > 0 && (len(texts) != 1 || !strings.Contains(texts[0], "Осталось 1 минута")) {
+				t.Errorf("active %s: %q", status, texts)
+			}
+		}
 	}
 }
 
@@ -242,10 +263,12 @@ func TestSaveToPM(t *testing.T) {
 	albumTarget.MediaGroupId = "test-album"
 	ChatAlbumCache.mu.Lock()
 	ChatAlbumCache.groups["test-album"] = []int64{60, 61}
+	ChatAlbumCache.updated["test-album"] = time.Now()
 	ChatAlbumCache.mu.Unlock()
 	t.Cleanup(func() {
 		ChatAlbumCache.mu.Lock()
 		delete(ChatAlbumCache.groups, "test-album")
+		delete(ChatAlbumCache.updated, "test-album")
 		ChatAlbumCache.mu.Unlock()
 	})
 	client.Results = map[string]json.RawMessage{"copyMessages": json.RawMessage(`[{"message_id":999}]`)}
@@ -415,7 +438,7 @@ func TestErrorReporting(t *testing.T) {
 	var logs bytes.Buffer
 	Logger = slog.New(slog.NewTextHandler(&logs, nil))
 
-	ErrorReporting(fmt.Errorf("request failed with %v", Config.Token))
+	ErrorReporting(fmt.Errorf("request failed with %v at /bot<TOKEN>/getUpdates & more", Config.Token))
 
 	if strings.Contains(logs.String(), "TESTTOKEN") || !strings.Contains(logs.String(), "request failed with TOKEN") {
 		t.Errorf("ErrorReporting logged %q, want the token replaced with TOKEN", logs.String())
@@ -436,8 +459,8 @@ func TestErrorReporting(t *testing.T) {
 	if strings.Contains(text, "TESTTOKEN") {
 		t.Errorf("ErrorReporting leaked the token: %q", text)
 	}
-	if !strings.Contains(text, "request failed with TOKEN") {
-		t.Errorf("ErrorReporting sent %q, want the token replaced with TOKEN", text)
+	if !strings.Contains(text, "request failed with TOKEN at /bot&lt;TOKEN&gt;/getUpdates &amp; more") {
+		t.Errorf("ErrorReporting sent %q, want the token replaced with TOKEN and the text HTML escaped", text)
 	}
 }
 
@@ -474,7 +497,7 @@ func TestDispatcherErrorRedactsToken(t *testing.T) {
 				return tt.fail(target)
 			}))
 
-			processTestUpdate(t, dispatcher, bot, &gotgbot.Update{Message: testMessage("/fail", testUser(42))})
+			processTestUpdate(t, dispatcher, bot, &gotgbot.Update{Message: testMessage("/fail "+Config.Token, testUser(42))})
 
 			if !strings.Contains(logs.String(), "Handler returned error") {
 				t.Fatalf("dispatcher logged %q, want its debug record of the handler error", logs.String())
@@ -482,7 +505,11 @@ func TestDispatcherErrorRedactsToken(t *testing.T) {
 			if strings.Contains(logs.String(), "TESTTOKEN") || !strings.Contains(logs.String(), tt.want) {
 				t.Errorf("dispatcher logged %q, want the token replaced with TOKEN", logs.String())
 			}
-			for _, text := range client.sentTexts() {
+			replies := client.sentTexts()
+			if !strings.Contains(strings.Join(replies, "\n"), "/fail TOKEN") {
+				t.Errorf("dispatcher replied %q, want the redacted command in the report", replies)
+			}
+			for _, text := range replies {
 				if strings.Contains(text, "TESTTOKEN") {
 					t.Errorf("dispatcher replied %q, want no token", text)
 				}
@@ -728,6 +755,82 @@ func TestBotInit(t *testing.T) {
 	}
 }
 
+func TestBotInitHandlesFirstPolledUpdate(t *testing.T) {
+	setupTestEnv(t)
+
+	oldBot, oldDispatcher, oldUpdater, oldConfig := Bot, BotDispatcher, BotUpdater, Config
+
+	calls := &botAPICalls{}
+	var served sync.Once
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method := path.Base(r.URL.Path)
+		body, _ := io.ReadAll(r.Body)
+		calls.add(method, r.URL.Path, string(body))
+
+		w.Header().Set("Content-Type", "application/json")
+		switch method {
+		case "getMe":
+			fmt.Fprint(w, `{"ok":true,"result":{"id":42,"is_bot":true,"first_name":"test","username":"testbot"}}`)
+		case "getUpdates":
+			first := false
+			served.Do(func() { first = true })
+			if first {
+				fmt.Fprint(w, `{"ok":true,"result":[{"update_id":5,"message":{"message_id":9,"date":1700000000,`+
+					`"chat":{"id":-100,"type":"supergroup","title":"chat"},`+
+					`"from":{"id":55,"is_bot":false,"first_name":"user"},`+
+					`"text":"/ping","entities":[{"type":"bot_command","offset":0,"length":5}]}}]}`)
+				return
+			}
+			time.Sleep(200 * time.Millisecond)
+			fmt.Fprint(w, `{"ok":true,"result":[]}`)
+		case "sendMessage":
+			fmt.Fprint(w, `{"ok":true,"result":{"message_id":1,"date":1700000000,`+
+				`"chat":{"id":-100,"type":"supergroup","title":"chat"},`+
+				`"from":{"id":42,"is_bot":true,"first_name":"test","username":"testbot"}}}`)
+		default:
+			fmt.Fprint(w, `{"ok":true,"result":true}`)
+		}
+	}))
+
+	t.Cleanup(server.Close)
+	t.Cleanup(func() {
+		Bot, BotDispatcher, BotUpdater, Config = oldBot, oldDispatcher, oldUpdater, oldConfig
+	})
+	t.Cleanup(func() {
+		if BotUpdater != nil {
+			if err := BotUpdater.Stop(); err != nil {
+				t.Log(err)
+			}
+		}
+		time.Sleep(300 * time.Millisecond)
+	})
+
+	Config.BotApiUrl = server.URL
+	Config.Token = "123:abc"
+	Config.AllowedUpdates = []string{"message"}
+	Config.SysAdmin = 0
+	Config.AntiSpamCount = 100
+	Config.EndpointPublicURL, Config.Listen = "", ""
+	Bot, BotDispatcher, BotUpdater = nil, nil, nil
+
+	if err := BotInit(); err != nil {
+		t.Fatalf("BotInit: %v", err)
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		for _, entry := range calls.all() {
+			if entry.method == "sendMessage" && strings.Contains(entry.body, "Pong!") {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the /ping update polled at startup got no answer, calls: %+v", calls.all())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 // TestBotInitWebhook starts the bot in webhook mode: the update endpoint is
 // listening before the webhook is set, the API is told the public URL with the
 // bot username as the path, and updates that do not carry the secret token the
@@ -872,5 +975,29 @@ func TestBotInitTokenFailure(t *testing.T) {
 	}
 	if Bot != nil {
 		t.Errorf("BotInit (bad token): Bot = %v, want the globals untouched", Bot)
+	}
+}
+
+func TestBotInitMalformedAPIURLHidesToken(t *testing.T) {
+	setupTestEnv(t)
+
+	oldBot, oldDispatcher, oldUpdater, oldConfig := Bot, BotDispatcher, BotUpdater, Config
+	t.Cleanup(func() {
+		Bot, BotDispatcher, BotUpdater, Config = oldBot, oldDispatcher, oldUpdater, oldConfig
+	})
+
+	Config.BotApiUrl = "http://localhost:bad"
+	Config.Token = "123:abc"
+	Bot, BotDispatcher, BotUpdater = nil, nil, nil
+
+	err := BotInit()
+	if err == nil {
+		t.Fatal("BotInit (malformed API URL): err = nil, want the request error")
+	}
+	if strings.Contains(err.Error(), "123:abc") {
+		t.Errorf("BotInit (malformed API URL): err = %q, want the token redacted", err)
+	}
+	if !strings.Contains(err.Error(), "TOKEN") {
+		t.Errorf("BotInit (malformed API URL): err = %q, want the request URL with the token placeholder", err)
 	}
 }

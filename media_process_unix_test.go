@@ -5,14 +5,17 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/NexonSU/go-ytdlp"
 	"github.com/PaulSonOfLars/gotgbot/v2"
+	ffmpeg "github.com/u2takey/ffmpeg-go"
 )
 
 func TestFFmpegDeadlineCleansOutputAndPreservesSource(t *testing.T) {
@@ -56,6 +59,44 @@ func TestMediaDeadlineKillsChildProcesses(t *testing.T) {
 	time.Sleep(550 * time.Millisecond)
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Fatalf("cancelled job left a running child: %v", err)
+	}
+}
+
+func TestMediaFFmpegRedactsTokenFromDiagnostics(t *testing.T) {
+	setupTestEnv(t)
+	Config.Token = "1:unitsecret"
+	dir := filepath.Join(t.TempDir(), Config.Token, "videos")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	input := filepath.Join(dir, "file_1.mp4")
+	if err := os.Rename(ffmpegMedia(t, "video_only"), input); err != nil {
+		t.Fatal(err)
+	}
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	captured := make(chan []byte, 1)
+	go func() {
+		data, _ := io.ReadAll(reader)
+		captured <- data
+	}()
+	oldStderr := os.Stderr
+	os.Stderr = writer
+	runErr := runMediaFFmpeg(context.Background(), ffmpeg.Input(input).Output(filepath.Join(t.TempDir(), "out.mp4")).OverWriteOutput())
+	os.Stderr = oldStderr
+	writer.Close()
+	output := string(<-captured)
+	reader.Close()
+	if runErr != nil {
+		t.Fatalf("conversion failed: %v\n%s", runErr, output)
+	}
+	if !strings.Contains(output, "Input #0") {
+		t.Fatalf("FFmpeg diagnostics were dropped: %q", output)
+	}
+	if strings.Contains(output, Config.Token) {
+		t.Fatalf("FFmpeg diagnostics leaked the token: %q", output)
 	}
 }
 

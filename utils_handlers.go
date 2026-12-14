@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -18,15 +19,53 @@ import (
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 )
 
+const albumCacheTTL = 24 * time.Hour
+
 type AlbumCache struct {
-	mu     sync.Mutex
-	timers map[string]*time.Timer
-	groups map[string][]int64
+	mu      sync.Mutex
+	groups  map[string][]int64
+	updated map[string]time.Time
 }
 
 var ChatAlbumCache = &AlbumCache{
-	timers: make(map[string]*time.Timer),
-	groups: make(map[string][]int64),
+	groups:  make(map[string][]int64),
+	updated: make(map[string]time.Time),
+}
+
+func (c *AlbumCache) add(groupID string, messageID int64, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if updated, ok := c.updated[groupID]; ok && now.Sub(updated) > albumCacheTTL {
+		delete(c.updated, groupID)
+		delete(c.groups, groupID)
+	}
+	if _, ok := c.updated[groupID]; !ok {
+		for id, updated := range c.updated {
+			if now.Sub(updated) > albumCacheTTL {
+				delete(c.updated, id)
+				delete(c.groups, id)
+			}
+		}
+	}
+	c.updated[groupID] = now
+	if !slices.Contains(c.groups[groupID], messageID) {
+		c.groups[groupID] = append(c.groups[groupID], messageID)
+	}
+}
+
+func (c *AlbumCache) get(groupID string, now time.Time) []int64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	updated, ok := c.updated[groupID]
+	if !ok {
+		return nil
+	}
+	if now.Sub(updated) > albumCacheTTL {
+		delete(c.updated, groupID)
+		delete(c.groups, groupID)
+		return nil
+	}
+	return slices.Clone(c.groups[groupID])
 }
 
 var onlyWords = regexp.MustCompile(`[,.!?]+`)
@@ -113,17 +152,10 @@ func OnText(bot *gotgbot.Bot, context *ext.Context) error {
 	return statsAddBatchDB(&DB, rows)
 }
 
-func CacheAlbumId(bot *gotgbot.Bot, context *ext.Context) error {
-	if context.EffectiveMessage.MediaGroupId == "" {
-		return nil
+func CacheAlbumId(bot *gotgbot.Bot, context *ext.Context) {
+	if context.EffectiveMessage.MediaGroupId != "" {
+		ChatAlbumCache.add(context.EffectiveMessage.MediaGroupId, context.EffectiveMessage.MessageId, time.Now())
 	}
-
-	ChatAlbumCache.mu.Lock()
-	defer ChatAlbumCache.mu.Unlock()
-
-	groupID := context.EffectiveMessage.MediaGroupId
-	ChatAlbumCache.groups[groupID] = append(ChatAlbumCache.groups[groupID], context.EffectiveMessage.MessageId)
-	return nil
 }
 
 func CheckUserBan(bot *gotgbot.Bot, context *ext.Context) error {
@@ -139,12 +171,20 @@ func CheckUserBan(bot *gotgbot.Bot, context *ext.Context) error {
 	if mcm.Status == "left" {
 		return Reply(fmt.Sprintf("%v не сможет ответить, т.к. вышел из чата.", MentionUser(&user)), *context)
 	}
-	if mcm.Status == "kicked" {
-		return Reply(fmt.Sprintf("%v не сможет ответить, т.к. был забанен в чате.", MentionUser(&user)), *context)
-	}
-	if !mcm.CanSendMessages && mcm.Status == "restricted" {
-		duration := (mcm.UntilDate - time.Now().Local().Unix()) / 60
-		return Reply(fmt.Sprintf("%v не сможет ответить, т.к. умир.\nРеспавн через %d %v.", MentionUser(&user), duration, ruPlural(duration, "минуту", "минуты", "минут")), *context)
+	if mcm.Status == "kicked" || (mcm.Status == "restricted" && !mcm.CanSendMessages) {
+		reason := "умир"
+		if mcm.Status == "kicked" {
+			reason = "был забанен"
+		}
+		remaining := mcm.UntilDate - time.Now().Unix()
+		deadline := "Ограничение бессрочное."
+		if mcm.UntilDate != 0 {
+			if remaining <= 0 {
+				return nil
+			}
+			deadline = "Осталось " + formatDuration(remaining) + "."
+		}
+		return Reply(fmt.Sprintf("%v не сможет ответить, т.к. %s.\n%s", MentionUser(&user), reason, deadline), *context)
 	}
 	return nil
 }
@@ -229,9 +269,7 @@ func wordQuoteParameters(msg *gotgbot.Message, text, word string, start int) *go
 		Quote:         word,
 		QuotePosition: position,
 	}
-	// The matched word contains only letters, marks and digits, each of them
-	// a single BMP rune, so one UTF-16 code unit each.
-	end := position + int64(len([]rune(word)))
+	end := position + int64(betTextUnits(word))
 	for _, entity := range msg.GetEntities() {
 		switch entity.Type {
 		case "bold", "italic", "underline", "strikethrough", "spoiler", "custom_emoji", "date_time":

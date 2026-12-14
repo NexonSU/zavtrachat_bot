@@ -1,9 +1,13 @@
 package main
 
 import (
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/PaulSonOfLars/gotgbot/v2"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 )
 
 func TestAntispamSlowReportDoesNotBlockOtherUpdates(t *testing.T) {
@@ -184,5 +188,35 @@ func TestAntispamCleanupDoesNotResetShortWindowCooldown(t *testing.T) {
 	}
 	if !m.recordAntispamUpdate(42, base.Add(9*time.Second)) {
 		t.Fatal("cooldown did not expire after eleven seconds")
+	}
+}
+
+func TestAntispamReportEscapesAndRedacts(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	Config.Token = "123456:TESTTOKEN"
+	m := NewGlobalMiddleware()
+	sender := &gotgbot.User{Id: 42, FirstName: "<i>Bob"}
+	update := func() *ext.Context {
+		msg := testMessage("a<b & https://api.telegram.org/file/bot123456:TESTTOKEN/x.jpg", sender)
+		msg.Chat.Title = "<chat>"
+		return ext.NewContext(bot, &gotgbot.Update{UpdateId: 1, Message: msg}, nil)
+	}
+	for range Config.AntiSpamCount + 1 {
+		if err := m.HandleUpdate(bot, update()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	calls := client.callsFor("sendMessage")
+	if len(calls) != 1 {
+		t.Fatalf("spam reports = %d, want 1", len(calls))
+	}
+	text, _ := calls[0].Params["text"].(string)
+	for _, want := range []string{"&lt;i&gt;Bob", "&lt;chat&gt;", "a&lt;b &amp; https://api.telegram.org/file/botTOKEN/x.jpg"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("spam report = %q, want %q in it", text, want)
+		}
+	}
+	if strings.Contains(text, "TESTTOKEN") || strings.Contains(text, "<i>") || strings.Contains(text, "<chat>") {
+		t.Errorf("spam report = %q, want user text escaped and the token redacted", text)
 	}
 }

@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -10,6 +12,7 @@ import (
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 )
 
 func TestMediaChatActionRepeatsUntilCancelled(t *testing.T) {
@@ -38,6 +41,93 @@ func TestMediaChatActionRepeatsUntilCancelled(t *testing.T) {
 			t.Fatalf("chat actions after cancellation = %d, want 2", got)
 		}
 	})
+}
+
+type blockingChatActionClient struct {
+	*fakeBotClient
+	mu        sync.Mutex
+	actions   []string
+	cancelled int
+	inflight  sync.WaitGroup
+	started   chan struct{}
+	startOnce sync.Once
+	release   chan struct{}
+}
+
+func (c *blockingChatActionClient) RequestWithContext(ctx context.Context, token string, method string, params map[string]any, opts *gotgbot.RequestOpts) (json.RawMessage, error) {
+	if method != "sendChatAction" {
+		return c.fakeBotClient.RequestWithContext(ctx, token, method, params, opts)
+	}
+	c.inflight.Add(1)
+	defer c.inflight.Done()
+	c.mu.Lock()
+	c.actions = append(c.actions, fmt.Sprint(params["action"]))
+	c.mu.Unlock()
+	c.startOnce.Do(func() { close(c.started) })
+	select {
+	case <-ctx.Done():
+		c.mu.Lock()
+		c.cancelled++
+		c.mu.Unlock()
+		return nil, ctx.Err()
+	case <-c.release:
+		return json.RawMessage("true"), nil
+	}
+}
+
+func TestMediaCommandsCancelInFlightChatAction(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		handler func(*gotgbot.Bot, *ext.Context) error
+		command string
+		media   string
+		reply   *gotgbot.Message
+		action  string
+	}{
+		{"convert", Convert, "/convert gif", "video", &gotgbot.Message{Video: &gotgbot.Video{FileId: "convert"}}, gotgbot.ChatActionUploadDocument},
+		{"invert", Invert, "/invert", "video", &gotgbot.Message{Video: &gotgbot.Video{FileId: "invert"}}, gotgbot.ChatActionUploadDocument},
+		{"loop", Loop, "/loop", "video_only", &gotgbot.Message{Animation: &gotgbot.Animation{FileId: "loop"}}, gotgbot.ChatActionRecordVideo},
+		{"distort", Distort, "/distort", "video_only", &gotgbot.Message{Video: &gotgbot.Video{FileId: "distort"}}, gotgbot.ChatActionUploadDocument},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if c.name == "distort" {
+				requireMediaTool(t, "convert")
+			}
+			bot, client := setupDistortScenario(t)
+			fakeMediaFile(t, client, ffmpegMedia(t, c.media))
+			blocking := &blockingChatActionClient{fakeBotClient: client, started: make(chan struct{}), release: make(chan struct{})}
+			t.Cleanup(func() { close(blocking.release) })
+			bot.BotClient = blocking
+			if err := c.handler(bot, testReplyContext(bot, c.command, testUser(42), c.reply)); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-blocking.started:
+			case <-time.After(time.Second):
+				t.Fatal("the command never sent a chat action")
+			}
+			finished := make(chan struct{})
+			go func() {
+				blocking.inflight.Wait()
+				close(finished)
+			}()
+			select {
+			case <-finished:
+			case <-time.After(time.Second):
+				t.Fatal("chat action request outlived the command")
+			}
+			blocking.mu.Lock()
+			defer blocking.mu.Unlock()
+			if len(blocking.actions) == 0 || blocking.cancelled != len(blocking.actions) {
+				t.Fatalf("chat actions = %d, cancelled = %d, want every started action cancelled", len(blocking.actions), blocking.cancelled)
+			}
+			for _, action := range blocking.actions {
+				if action != c.action {
+					t.Fatalf("chat action = %q, want %q", action, c.action)
+				}
+			}
+		})
+	}
 }
 
 func TestMediaQueueBoundsAndRecovery(t *testing.T) {

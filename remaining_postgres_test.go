@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -151,14 +152,18 @@ func TestPostgresConcurrentGameCommands(t *testing.T) {
 	closeTestDB(t, &db)
 	DB = db
 	DB.Create(&Bless{Text: "да"})
+	seedChatStats(42)
 	var wg sync.WaitGroup
 	errors := make(chan error, 24)
 	for i := range 24 {
 		wg.Go(func() {
-			if i%2 == 0 {
+			switch i % 3 {
+			case 0:
 				errors <- Kill(bot, testReplyContext(bot, "/kill", testUser(100), testMessage("target", testUser(42))))
-			} else {
+			case 1:
 				errors <- blessingWithSalvationRoll(bot, testContext(bot, "/blessing", testUser(42)), func() int { return 99 })
+			default:
+				errors <- Shotgun(bot, testContext(bot, "/shotgun", testUser(100)))
 			}
 		})
 	}
@@ -198,6 +203,40 @@ func TestPostgresConcurrentGameCommands(t *testing.T) {
 		t.Fatalf("parallel PostgreSQL warning threshold: %+v", warn)
 	}
 
+}
+
+func TestPostgresPidorLeaderboards(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	dsn := isolatedPostgresDSN(t)
+	db, err := DataBaseInit(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closeTestDB(t, &db)
+	DB = db
+	year := time.Now().Year()
+	if err := DB.Create(&PidorList{Id: 777, Username: "target", FirstName: "Цель"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(year, 1, 1, 0, 0, 0, 0, time.Local)
+	next := start.AddDate(1, 0, 0)
+	for _, moment := range []time.Time{start, start.AddDate(0, 5, 0), next.Add(-time.Second), next} {
+		if err := DB.Create(&PidorStats{UserID: 777, Date: moment}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		command, want string
+		handler       func(*gotgbot.Bot, *ext.Context) error
+	}{{"/pidorstats", "1. target - 3 раза", Pidorstats}, {"/pidorall", "1. target - 4 раза", Pidorall}} {
+		client.Calls = nil
+		if err := c.handler(bot, testContext(bot, c.command, testUser(42))); err != nil {
+			t.Fatalf("%s: %v", c.command, err)
+		}
+		if texts := client.sentTexts(); len(texts) != 1 || !strings.Contains(texts[0], c.want) {
+			t.Errorf("%s sent %q, want %q", c.command, texts, c.want)
+		}
+	}
 }
 
 func TestFullPostgresFreshSchema(t *testing.T) {

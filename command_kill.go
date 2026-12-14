@@ -21,11 +21,11 @@ func Kill(bot *gotgbot.Bot, context *ext.Context) error {
 	// If no plural rule matched it will be ignored and processed as usual formatting
 	prt := message.NewPrinter(language.Russian)
 
-	command, _, _ := strings.Cut(strings.Split(context.Message.Text, "@")[0], " ")
-	if (context.Message.ReplyToMessage == nil && len(context.Args()) != 2) || (context.Message.ReplyToMessage != nil && len(context.Args()) != 1) {
+	command := invokedCommand(context.Args())
+	if context.Message.ReplyToMessage == nil && len(context.Args()) < 2 {
 		return Reply(prt.Sprintf("Пример использования: <code>%v {ID или никнейм}</code>\nИли отправь в ответ на какое-либо сообщение <code>%v</code>", command, command), *context)
 	}
-	target, err := FindUserInMessage(*context.Message)
+	target, err := FindCommandTarget(context.Message)
 	if err != nil {
 		return err
 	}
@@ -90,11 +90,16 @@ func Kill(bot *gotgbot.Bot, context *ext.Context) error {
 	if victimText != "" {
 		muteSource = "ricochet"
 	}
+	// The game displays and counts the entire roll. Telegram represents
+	// oversized rolls as permanent mutes, even when the roll spans centuries.
+	seconds := int64(duration) * 60
+	now := time.Now().Unix()
+	until := normalizedMuteUntil(now+seconds, now)
 	trueVal := true
-	restricted, err := restrictChatMemberTracked(Bot, context.Message.Chat.Id, ChatMember.GetUser().Id, gotgbot.ChatPermissions{
+	restricted, err := restrictChatMemberTracked(bot, context.Message.Chat.Id, ChatMember.GetUser().Id, gotgbot.ChatPermissions{
 		CanSendMessages:    false,
 		CanReactToMessages: &trueVal,
-	}, &gotgbot.RestrictChatMemberOpts{UntilDate: time.Now().Add(time.Second * time.Duration(60*duration)).Unix()}, context.Message.From, muteSource)
+	}, &gotgbot.RestrictChatMemberOpts{UntilDate: until}, context.Message.From, muteSource)
 	if err != nil {
 		return err
 	}
@@ -102,7 +107,7 @@ func Kill(bot *gotgbot.Bot, context *ext.Context) error {
 		return fmt.Errorf("Telegram rejected game restriction")
 	}
 	// Mute time (stat type 7) accumulates the restriction in seconds.
-	if err := statsAdd(7, GetStartOfDay(), ChatMember.GetUser().Id, int64(duration)*60); err != nil {
+	if err := statsAdd(7, GetStartOfDay(), ChatMember.GetUser().Id, seconds); err != nil {
 		return err
 	}
 	text := prt.Sprintf("💥 %v %vпристрелил %v.\n%v отправился на респавн на %d %v.", html.EscapeString(UserFullName(context.Message.From)), prependText, html.EscapeString(UserFullName(&target)), html.EscapeString(UserFullName(&target)), duration, ruPlural(duration, "минуту", "минуты", "минут"))
@@ -114,6 +119,9 @@ func Kill(bot *gotgbot.Bot, context *ext.Context) error {
 	}
 	if victimText != "" {
 		text = prt.Sprintf("💥 %v\n%v отправился на респавн на %d %v.", victimText, html.EscapeString(UserFullName(&target)), duration, ruPlural(duration, "минуту", "минуты", "минут"))
+	}
+	if until == 0 {
+		text += "\nВ Telegram мут бессрочный. Снять его можно через /revive."
 	}
 	_, err = context.EffectiveChat.SendMessage(bot, text, &gotgbot.SendMessageOpts{ParseMode: gotgbot.ParseModeHTML})
 	return err

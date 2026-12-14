@@ -78,6 +78,12 @@ These commands work in the main chat. Only the requester can see the reply.
 
 Access to moderation commands comes from the `ZAVTRA_ADMINS` / `ZAVTRA_MODERS` / `ZAVTRA_SYSADMIN` lists.
 
+For `/ban` and `/mute`, select one person by @username, ID, text mention or reply.
+Add an optional duration after the name or after the command in a reply, e.g.
+`/mute 600`. The duration ranges from 60 seconds to 366 days (31,622,400 seconds)
+and defaults to one day. An ambiguous target or invalid duration cancels the action.
+The confirmation shows both the deadline and the duration.
+
 `/muted` runs in the main chat. Telegram administrators/owner and configured
 `ZAVTRA_ADMINS`, `ZAVTRA_MODERS`, `ZAVTRA_SYSADMIN` can use it. The command is advertised
 in the chat administrator menu; configured moderators can invoke it by name.
@@ -99,7 +105,7 @@ shown as unknown. Existing game counters and restriction rules are unchanged.
 |---|---|
 | `/duel`, `/russianroulette` | challenge somebody to a duel (Russian roulette), accept/deny buttons |
 | `/duelstats` | your own duel statistics |
-| `/kill` and aliases `bite`, `kilobite`, `kilomlem`, `megabite`, `bless` | "shoot" a user (temporary restriction) |
+| `/kill` and aliases `bite`, `kilobite`, `kilomlem`, `megabite`, `bless` | apply a game mute and show its duration in minutes |
 | `/revive`, `/resurrect`, `/redemption`, `/massrevive`, `/megarevive` | revive one user / all recent ones |
 | `/shotgun`, `gigabite`, `gigakill`, `ultrakill` | shoot the whole chat |
 | `/megamlem` | the same permissions and restrictions as `/shotgun`, with a giant black cat picture |
@@ -114,6 +120,10 @@ shown as unknown. Existing game counters and restriction rules are unchanged.
 | `/importphraseforms` | import blessing and salvation phrase forms by replying to a JSON file in PM |
 | `/pidor`, `/pidoreg`, `/pidorlist`, `/pidorme`, `/pidorstats`, `/pidorall`, `/pidorules`, `/pidordel`, `/pidorremovetoday` | the "Pidor of the Day!" game |
 | `/slap`, `/hug`, `/bonk`, `/marco`, `/shrug`, `/me` | stickers/meme actions and the IRC-style `/me` |
+
+`/megabite` and the other `/kill` variants display and count the full game duration
+in minutes. For rolls above 366 days, the bot also explains that Telegram applies
+a permanent mute. Use `/revive` or `/unmute` to lift it. A ricochet lasts one minute.
 
 `/blesslist` and `/blesslistfull` are available in PM to users in `ZAVTRA_ADMINS` and `ZAVTRA_MODERS`.
 In groups both commands direct users to PM. The pool is shared by `/blessing`, `/kill`, `/shotgun`,
@@ -139,7 +149,7 @@ users in `ZAVTRA_ADMINS` and the sysadmin.
 | `/invert`, `/reverse`, `/loop` | reverse or loop media | ffmpeg, ffprobe |
 | `/mp3` | download audio from a link (YouTube etc.) | yt-dlp, ffmpeg |
 | `/download`, `/wget` | download video from a link | yt-dlp, ffmpeg |
-| `/save`, `/savetopm`, `/giveme`, `/topm` | save a post to PM (copies it into the private chat, the bot must be unblocked) | — |
+| `/save`, `/savetopm`, `/giveme`, `/topm` | copy a post to PM. The bot copies cached album items if they include the selected message. Otherwise it copies only that message. The cache lasts 24 hours and the bot must be unblocked | — |
 
 `/sweet` sends a card in reply to the original message in a group or in PM.
 Participants share a limit of five cards per hour. Main-chat administrators,
@@ -325,10 +335,9 @@ never reaches the image (`.dockerignore`).
 Lists are comma separated (spaces and `;` separate as well). Values with spaces, `$`, `#` or newlines go
 in double quotes: `ZAVTRA_AI_SYSTEM="first line\nsecond line"`.
 
-If a media file is unavailable on disk, `/distort` tries to download it through
-the configured Bot API. The fallback for `/convert`, `/invert`, `/reverse` and
-`/loop` uses the public `api.telegram.org`. If those files are available only
-on a self-hosted server, give the bot access to that server's file directory.
+If a media file is unavailable on disk, `/distort`, `/convert`, `/invert`,
+`/reverse` and `/loop` download it through the configured Bot API with the same
+client the API requests use, within the job's time limit.
 
 ## Running
 
@@ -426,8 +435,8 @@ Most tests use local stand-ins and SQLite. `TestStatsPostgresConcurrent` additio
 concurrent dictionary creation and message, word and mute-time counters against real PostgreSQL:
 32 concurrent workers, each updating every counter 20 times. CI provides a separate service
 container; locally this test runs when `ZAVTRA_TEST_POSTGRES_DSN` points to a test database.
-It creates a random isolated schema and drops it afterwards. Migrations, mute history and concurrent
-game commands also run on PostgreSQL; other scenarios use SQLite.
+It creates a random isolated schema and drops it afterwards. Migrations, mute history, concurrent
+game commands and the Pidor of the Day leaderboards also run on PostgreSQL; other scenarios use SQLite.
 
 `TestMessageStatsQueryCount` counts SQL statements in the message handler. With a warm dictionary,
 10 distinct words require 1 statement instead of 15, and 10 repetitions of one word require
@@ -485,8 +494,9 @@ deletion, polling and the sysadmin report; `TestBotInitWebhook` — the webhook 
 (`TestAIStream`, `TestAIStreamError`, `TestAIWithPhoto`). Special tricks: `TestRestart` reruns the
 process (`os.Exit` inside the handler cannot be checked from the same process), and `TestConfigInit`
 works inside `t.TempDir()` with a cleared environment (`clearZavtraEnv`) so the `.env` of the
-checkout is never touched. `TestStartupReport` checks the startup notice for secrets: the token is not
-in it, and the passwords are stripped from the DSN, the proxy, the app hash and the API keys.
+checkout is never touched. `TestStartupReport` checks that the startup notice omits the token,
+database connection string, proxy password, app hash and API keys. Database information
+is limited to the driver name and the table count when available.
 
 ## Layout
 
@@ -508,7 +518,7 @@ utils_files.go       go:embed of stickers and the /megamlem image (assets/*.png,
 utils_plural.go      Russian numerals (ruPlural)
 media.go             the media of a message: its type, its file, where it is on disk
 media_ffmpeg.go      FFmpegConvert — conversion for /convert, /invert, /reverse, /loop
-media_input.go       input file downloads for /distort and /importphraseforms
+media_input.go       input file downloads for /distort, /convert, /invert, /reverse, /loop and /importphraseforms
 command_*.go         commands
 duel_*.go            duel: request/accept/stats
 pidor_*.go           the "Pidor of the Day!" game

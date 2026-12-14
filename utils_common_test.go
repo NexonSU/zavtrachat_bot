@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
+	"gorm.io/gorm"
 )
 
 func TestUserFullName(t *testing.T) {
@@ -900,5 +901,23 @@ func TestGetUserFromDB(t *testing.T) {
 	// A number nobody has: the database reports no rows.
 	if _, err := GetUserFromDB("99999"); err == nil {
 		t.Errorf("GetUserFromDB (unknown id): err = nil, want the missing row error")
+	}
+
+	seedUser(100500, "", "Безымянный")
+	if user, err := GetUserFromDB("99999"); err == nil {
+		t.Errorf("GetUserFromDB (unknown id, users without username) = %+v, want the missing row error", user)
+	}
+	if user, err := GetUserFromDB("77"); err != nil || user.Id != 77 {
+		t.Errorf("GetUserFromDB(77) with users without username = %+v, %v, want the user 77", user, err)
+	}
+	if user, err := GetUserFromDB("@"); err == nil {
+		t.Errorf("GetUserFromDB(@) = %+v, want the not-found error", user)
+	}
+	if _, err := GetUserFromDB("@ghost"); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Errorf("GetUserFromDB(@ghost): got %v, want gorm.ErrRecordNotFound", err)
+	}
+	seedUser(78, "vavka", "Другой")
+	if _, err := GetUserFromDB("@Vavka"); err == nil || errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Errorf("GetUserFromDB(@Vavka): got %v, want an ambiguous username error", err)
 	}
 }

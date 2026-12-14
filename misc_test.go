@@ -2,12 +2,14 @@ package main
 
 import (
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -166,6 +168,40 @@ func TestDownloadLocalSource(t *testing.T) {
 	}
 	if n := len(client.callsFor("sendChatAction")); n < 1 {
 		t.Errorf("Download (local source): sendChatAction calls = %d, want at least 1", n)
+	}
+}
+
+func TestDownloadCaption(t *testing.T) {
+	entities := regexp.MustCompile(`&(amp|lt|gt|#34|#39);`)
+	tags := strings.NewReplacer("<blockquote expandable>", "", "</blockquote>", "")
+	for _, c := range []struct {
+		name, title string
+		description *string
+		want        string
+	}{
+		{"no description", "Tom & Jerry", nil, "Tom &amp; Jerry"},
+		{"short", "Tom & Jerry", new("a < b"), "Tom &amp; Jerry\n<blockquote expandable>a &lt; b</blockquote>"},
+		{"cut inside an entity", "Video", new(strings.Repeat("&", 1200)), ""},
+		{"cut inside a quote", "Video \"one\"", new(strings.Repeat("x\"", 700)), ""},
+		{"long title", strings.Repeat("&", 1100), new("description"), ""},
+		{"astral description", "Video", new(strings.Repeat("😀", 1000)), ""},
+		{"astral title", strings.Repeat("😀", 1000), new("description"), ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			caption := downloadCaption(c.title, c.description)
+			if c.want != "" && caption != c.want {
+				t.Fatalf("caption = %q, want %q", caption, c.want)
+			}
+			if got, want := len(entities.FindAllString(caption, -1)), strings.Count(caption, "&"); got != want {
+				t.Fatalf("caption has %d complete entities for %d ampersands: %q", got, want, caption)
+			}
+			if c.description != nil && (!strings.Contains(caption, "\n<blockquote expandable>") || !strings.HasSuffix(caption, "</blockquote>")) {
+				t.Fatalf("caption lost its quote markup: %q", caption)
+			}
+			if visible := betTextUnits(html.UnescapeString(tags.Replace(caption))); visible > 1024 {
+				t.Fatalf("caption text is %d UTF-16 units, want at most 1024", visible)
+			}
+		})
 	}
 }
 

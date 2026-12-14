@@ -14,7 +14,17 @@ func TestQuoteForbiddenTexts(t *testing.T) {
 			t.Errorf("allowed forbidden quote: %q", text)
 		}
 	}
-	for _, text := range []string{"Привет", "Смысл жизни", "Да, конечно", "Нет времени объяснять", "Никто никуда не пошёл", "Пошёл на прогулку", "Иди на кухню", "непошелнахуйный", "Идиллия на хуторе", "2026", "RTX4090"} {
+	padded := []string{
+		"п о о о о о о о о ш е л н а х у й",
+		"п" + strings.Repeat("о", 200) + "шел нахуй",
+		"ну " + strings.Repeat("о ", 3000) + "п" + strings.Repeat(" о", 3000) + " шел на хуй",
+	}
+	for _, text := range padded {
+		if !quoteForbidden(text) {
+			t.Errorf("allowed padded forbidden quote: %.60q", text)
+		}
+	}
+	for _, text := range []string{"Привет", "Смысл жизни", "Да, конечно", "Нет времени объяснять", "Никто никуда не пошёл", "Пошёл на прогулку", "Иди на кухню", "непошелнахуйный", "Идиллия на хуторе", "2026", "RTX4090", strings.Repeat("о ", 5000) + "нахуй", strings.Repeat("Смысл жизни в движении. ", 500)} {
 		if quoteForbidden(text) {
 			t.Errorf("rejected unrelated quote: %q", text)
 		}

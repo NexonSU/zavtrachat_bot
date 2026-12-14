@@ -320,6 +320,27 @@ func TestPersonalReminderDueRetryAndRestart(t *testing.T) {
 	}
 }
 
+func TestPersonalReminderRetryAfterCountsFromFailure(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	now := time.Now().Truncate(time.Second)
+	row := PersonalReminder{RequestKey: "slow", UserID: 42, DueAt: now.Unix(), NextAttemptAt: now.Unix()}
+	if err := DB.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	client.Observe = func(method string, _ map[string]any) {
+		if method == "sendMessage" {
+			time.Sleep(1100 * time.Millisecond)
+		}
+	}
+	client.setError("sendMessage", &gotgbot.TelegramError{Code: 429, Description: "retry", ResponseParams: &gotgbot.ResponseParameters{RetryAfter: 120}})
+	if err := sendDuePersonalReminders(context.Background(), bot, &DB, now); err == nil {
+		t.Fatal("expected delivery failure")
+	}
+	if err := DB.First(&row, row.ID).Error; err != nil || row.NextAttemptAt < now.Unix()+121 || row.NextAttemptAt > now.Unix()+130 {
+		t.Fatalf("retry deadline %d, want 120 s after the failed request (selected at %d): %v", row.NextAttemptAt, now.Unix(), err)
+	}
+}
+
 func TestPersonalReminderPermanentFailureAndShutdown(t *testing.T) {
 	bot, client := setupTestEnv(t)
 	now := time.Now().Truncate(time.Second)

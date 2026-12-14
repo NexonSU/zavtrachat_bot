@@ -14,10 +14,10 @@ import (
 
 	_ "image/png"
 
-	"github.com/Jeffail/tunny"
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 	ffmpeg "github.com/u2takey/ffmpeg-go"
+	"golang.org/x/sync/errgroup"
 	ffprobe "gopkg.in/vansante/go-ffprobe.v2"
 )
 
@@ -107,21 +107,8 @@ func Distort(bot *gotgbot.Bot, context *ext.Context) error {
 		return err
 	}
 
-	var done = make(chan bool, 1)
-	go func() {
-		for {
-			select {
-			case <-done:
-				return
-			default:
-				context.EffectiveChat.SendAction(bot, gotgbot.ChatActionUploadDocument, nil)
-			}
-			time.Sleep(time.Second * 5)
-		}
-	}()
-	defer func() {
-		done <- true
-	}()
+	stopAction := startMediaChatAction(bot, context.EffectiveChat.Id, gotgbot.ChatActionUploadDocument)
+	defer stopAction()
 
 	workdir := fmt.Sprintf("%v/telegram-go-chatbot-distort/%v", DistortTempDir, media.FileID)
 	outputFile := fmt.Sprintf("%v/output.mp4", workdir)
@@ -141,6 +128,7 @@ func Distort(bot *gotgbot.Bot, context *ext.Context) error {
 	}
 
 	framerate := "30/1"
+	limitFrames := !IsAdminOrModer(context.Message.From.Id)
 
 	if media.Type != "audio" && media.Type != "voice" {
 		if data.FirstVideoStream() == nil {
@@ -149,17 +137,14 @@ func Distort(bot *gotgbot.Bot, context *ext.Context) error {
 		frames := data.FirstVideoStream().NbFrames
 		framerate = data.FirstVideoStream().AvgFrameRate
 
-		if frames == "" {
-			frames = "1"
-		}
-
-		framesInt, err := strconv.Atoi(frames)
-		if err != nil {
-			return err
-		}
-
-		if framesInt > 1000 && !IsAdminOrModer(context.Message.From.Id) {
-			return Reply("Видео слишком длинное. Максимум 1000 фреймов.", *context)
+		if frames != "" {
+			framesInt, err := strconv.Atoi(frames)
+			if err != nil {
+				return err
+			}
+			if framesInt > 1000 && limitFrames {
+				return Reply("Видео слишком длинное. Максимум 1000 фреймов.", *context)
+			}
 		}
 	}
 
@@ -230,7 +215,11 @@ func Distort(bot *gotgbot.Bot, context *ext.Context) error {
 		height++
 	}
 
-	err = runMediaFFmpeg(jobCtx, ffmpeg.Input(inputFile).Output(workdir+"/%09d.jpg", ffmpeg.KwArgs{"vf": fmt.Sprintf("scale=%d:%d", width, height)}).OverWriteOutput())
+	extractArgs := ffmpeg.KwArgs{"vf": fmt.Sprintf("scale=%d:%d", width, height)}
+	if limitFrames {
+		extractArgs["frames:v"] = 1001
+	}
+	err = runMediaFFmpeg(jobCtx, ffmpeg.Input(inputFile).Output(workdir+"/%09d.jpg", extractArgs).OverWriteOutput())
 	if err != nil {
 		return err
 	}
@@ -272,33 +261,22 @@ func Distort(bot *gotgbot.Bot, context *ext.Context) error {
 	if err != nil {
 		return err
 	}
+	if limitFrames && len(files) > 1000 {
+		return Reply("Видео слишком длинное. Максимум 1000 фреймов.", *context)
+	}
 
 	workCtx := jobCtx
-	pool := tunny.NewFunc(max(1, runtime.NumCPU()-1), func(payload any) any {
-		args := payload.([]string)
-		return runMediaCommand(workCtx, exec.CommandContext(workCtx, args[0], args[1:]...))
-	})
-	defer pool.Close()
-
-	results := make(chan error, len(files))
+	var frameWorkers errgroup.Group
+	frameWorkers.SetLimit(max(1, runtime.NumCPU()-1))
 	for i, file := range files {
 		args := []string{"convert", file, "-liquid-rescale", fmt.Sprintf("%d%%", 90-i*65/len(files)), "-resize", fmt.Sprintf("%dx%d!", width, height), file}
-		go func(args []string) {
-			if result := pool.Process(args); result != nil {
-				results <- result.(error)
-			} else {
-				results <- nil
-			}
-		}(args)
+		frameWorkers.Go(func() error {
+			return runMediaCommand(workCtx, exec.CommandContext(workCtx, args[0], args[1:]...))
+		})
 	}
 
-	// QueueLength excludes work already running. Join every frame before
-	// encoding or cleanup, and report worker failures without racing on err.
-	for range files {
-		if frameErr := <-results; frameErr != nil && err == nil {
-			err = frameErr
-		}
-	}
+	// Join every frame before encoding or cleanup.
+	err = frameWorkers.Wait()
 	if workCtx.Err() != nil {
 		return Reply("Слишком долгое выполнение операции", *context)
 	}

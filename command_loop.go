@@ -2,7 +2,6 @@ package main
 
 import (
 	"strings"
-	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -37,21 +36,8 @@ func Loop(bot *gotgbot.Bot, context *ext.Context) error {
 
 	targetArg = targetArg + "_loop"
 
-	var done = make(chan bool, 1)
-	go func() {
-		for {
-			select {
-			case <-done:
-				return
-			default:
-				context.EffectiveChat.SendAction(bot, gotgbot.ChatActionRecordVideo, nil)
-			}
-			time.Sleep(time.Second * 5)
-		}
-	}()
-	defer func() {
-		done <- true
-	}()
+	stopAction := startMediaChatAction(bot, context.EffectiveChat.Id, gotgbot.ChatActionRecordVideo)
+	defer stopAction()
 
 	return FFmpegConvert(context, media, targetArg)
 }

@@ -2,7 +2,6 @@ package main
 
 import (
 	"strings"
-	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -45,26 +44,13 @@ func Invert(bot *gotgbot.Bot, context *ext.Context) error {
 	targetArg = targetArg + "_reverse"
 
 	if targetArg == "sticker_reverse" {
-		if !context.Message.ReplyToMessage.Sticker.IsVideo {
+		if sticker := context.Message.ReplyToMessage.Sticker; sticker == nil || !sticker.IsVideo {
 			return Reply("Неподдерживаемая операция", *context)
 		}
 	}
 
-	var done = make(chan bool, 1)
-	go func() {
-		for {
-			select {
-			case <-done:
-				return
-			default:
-				context.EffectiveChat.SendAction(bot, gotgbot.ChatActionUploadDocument, nil)
-			}
-			time.Sleep(time.Second * 5)
-		}
-	}()
-	defer func() {
-		done <- true
-	}()
+	stopAction := startMediaChatAction(bot, context.EffectiveChat.Id, gotgbot.ChatActionUploadDocument)
+	defer stopAction()
 
 	return FFmpegConvert(context, media, targetArg)
 }

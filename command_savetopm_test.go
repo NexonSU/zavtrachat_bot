@@ -29,10 +29,12 @@ func seedPMAlbum(t *testing.T, group string, ids []int64) {
 	t.Helper()
 	ChatAlbumCache.mu.Lock()
 	ChatAlbumCache.groups[group] = ids
+	ChatAlbumCache.updated[group] = time.Now()
 	ChatAlbumCache.mu.Unlock()
 	t.Cleanup(func() {
 		ChatAlbumCache.mu.Lock()
 		delete(ChatAlbumCache.groups, group)
+		delete(ChatAlbumCache.updated, group)
 		ChatAlbumCache.mu.Unlock()
 	})
 }
@@ -203,6 +205,7 @@ func TestSaveToPMUncachedAlbum(t *testing.T) {
 	}{
 		{"missing", nil},
 		{"empty", []int64{}},
+		{"partial", []int64{62}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			bot, client := setupTestEnv(t)
@@ -218,6 +221,23 @@ func TestSaveToPMUncachedAlbum(t *testing.T) {
 				t.Fatalf("uncached album did not fall back to its replied-to message: %v", calls)
 			}
 		})
+	}
+}
+
+func TestSaveToPMAfterAlbumExpiry(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	const group = "pm-expiry"
+	seedPMAlbum(t, group, nil)
+	old := time.Now().Add(-albumCacheTTL - time.Minute)
+	ChatAlbumCache.add(group, 61, old)
+	ChatAlbumCache.add(group, 62, old)
+	ChatAlbumCache.add(group, 62, time.Now())
+	if err := SaveToPM(bot, pmAlbumContext(bot, group)); err != nil {
+		t.Fatal(err)
+	}
+	calls := client.callsFor("copyMessage")
+	if len(calls) != 1 || calls[0].Params["message_id"] != int64(61) || len(client.callsFor("copyMessages")) != 0 {
+		t.Fatalf("redelivered sibling replaced the selected message: %+v", calls)
 	}
 }
 

@@ -75,10 +75,6 @@ func Download(bot *gotgbot.Bot, context *ext.Context) error {
 		Output(filePath).
 		MaxFileSize("512M")
 
-	if Config.Proxy != "" {
-		ytdlpDownload.Proxy(Config.Proxy)
-	}
-
 	extInfos, err := runMediaDownload(jobCtx, ytdlpDownload, link)
 	if err != nil {
 		return err
@@ -121,14 +117,7 @@ func Download(bot *gotgbot.Bot, context *ext.Context) error {
 	title := ""
 	if extInfo.Title != nil {
 		title = html.EscapeString(*extInfo.Title)
-		caption += html.EscapeString(*extInfo.Title)
-		if extInfo.Description != nil {
-			caption += "\n<blockquote expandable>" + html.EscapeString(*extInfo.Description)
-			if len([]rune(caption)) > 1000 {
-				caption = string([]rune(caption)[:1000]) + "..."
-			}
-			caption += "</blockquote>"
-		}
+		caption = downloadCaption(*extInfo.Title, extInfo.Description)
 	}
 	if title == "" {
 		title = f.Name()
@@ -140,4 +129,19 @@ func Download(bot *gotgbot.Bot, context *ext.Context) error {
 	f.Close()
 	os.Remove(filePath)
 	return err
+}
+
+func downloadCaption(title string, description *string) string {
+	if cut, ok := truncateUTF16(title, 1000); ok {
+		title = cut + "..."
+	}
+	if description == nil {
+		return html.EscapeString(title)
+	}
+	budget := max(0, 1000-betTextUnits(title)-1)
+	text, suffix := *description, ""
+	if cut, ok := truncateUTF16(text, budget); ok {
+		text, suffix = cut, "..."
+	}
+	return html.EscapeString(title) + "\n<blockquote expandable>" + html.EscapeString(text) + suffix + "</blockquote>"
 }

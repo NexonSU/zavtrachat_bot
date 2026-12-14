@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/PaulSonOfLars/gotgbot/v2"
+	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 )
 
 // resetSuicideState zeroes the Blessing globals (burst counter / video cooldown)
@@ -340,6 +343,77 @@ func TestKill(t *testing.T) {
 	}
 }
 
+func TestKillVariantFromCaptionAndCase(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	seedUser(777, "target", "Цель")
+	caption := testMessage("", testUser(100))
+	caption.Caption = "/kilobite"
+	caption.Photo = []gotgbot.PhotoSize{{FileId: "pho1"}}
+	caption.ReplyToMessage = testMessage("сообщение", &targetUser)
+	for name, ctx := range map[string]*ext.Context{
+		"caption":   ext.NewContext(bot, &gotgbot.Update{UpdateId: 1, Message: caption}, nil),
+		"uppercase": testContext(bot, "/KILOBITE@TestBot 777", testUser(100)),
+	} {
+		client.Calls = nil
+		if err := Kill(bot, ctx); err != nil {
+			t.Fatalf("Kill (%s): %v", name, err)
+		}
+		calls := client.callsFor("restrictChatMember")
+		if len(calls) != 1 {
+			t.Fatalf("Kill (%s): restrictChatMember calls = %d, want 1", name, len(calls))
+		}
+		if until, ok := calls[0].Params["until_date"].(int64); !ok || time.Until(time.Unix(until, 0)) < 24*time.Hour {
+			t.Errorf("Kill (%s): until_date = %v, want the kilo multiplier", name, calls[0].Params["until_date"])
+		}
+		if texts := client.sentTexts(); len(texts) != 1 || !strings.Contains(texts[0], "сделал кусь") {
+			t.Errorf("Kill (%s) sent %q, want the bite wording", name, texts)
+		}
+	}
+}
+
+func TestMegabiteDuration(t *testing.T) {
+	for _, variant := range []string{"text", "caption", "ricochet"} {
+		t.Run(variant, func(t *testing.T) {
+			bot, client := setupTestEnv(t)
+			ctx := testReplyContext(bot, "/MEGABITE@testbot", testUser(100), testMessage("hi", &targetUser))
+			if variant == "caption" {
+				ctx.Message.Caption, ctx.Message.Text = ctx.Message.Text, ""
+			}
+			if variant == "ricochet" {
+				client.setMemberStatus(777, "administrator")
+				seedChatStats(555)
+			}
+			start := time.Now()
+			if err := Kill(bot, ctx); err != nil {
+				t.Fatal(err)
+			}
+			calls := client.callsFor("restrictChatMember")
+			texts := client.sentTexts()
+			if len(calls) != 1 || len(texts) != 1 {
+				t.Fatalf("calls=%v messages=%q", calls, texts)
+			}
+			seconds := announcedSeconds(t, texts[0])
+			if variant == "ricochet" {
+				if calls[0].Params["user_id"] != int64(555) || seconds != 60 || strings.Contains(texts[0], "бессроч") {
+					t.Errorf("unexpected ricochet: %v %q", calls, texts)
+				}
+				assertUntilDate(t, calls[0].Params, start.Add(time.Minute))
+				return
+			}
+			if until := calls[0].Params["until_date"]; until != nil && until != int64(0) {
+				t.Errorf("permanent mute has deadline %v", until)
+			}
+			if seconds < 11*1048576*60 || seconds != muteSeconds(t, 777) || !strings.Contains(texts[0], "мут бессрочный") {
+				t.Errorf("missing game duration or actual restriction: %q", texts)
+			}
+			var event MuteEvent
+			if err := DB.Where("user_id = ?", 777).First(&event).Error; err != nil || !event.Muted || event.UntilDate != 0 {
+				t.Errorf("unexpected mute history: %+v, %v", event, err)
+			}
+		})
+	}
+}
+
 func TestRedemption(t *testing.T) {
 	bot, client := setupTestEnv(t)
 
@@ -450,6 +524,46 @@ func TestShotgun(t *testing.T) {
 	}
 }
 
+func TestShotgunDistinctMembers(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	for day := int64(1); day <= 3; day++ {
+		if err := DB.Create(&Stats{ContextID: 801, StatType: 3, DayTimestamp: day, Count: 1, LastUpdate: 1000 + day}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := DB.Create(&Stats{ContextID: 802, StatType: 3, DayTimestamp: 1, Count: 1, LastUpdate: 1002}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := Shotgun(bot, testContext(bot, "/shotgun", testUser(100))); err != nil {
+		t.Fatalf("Shotgun (multi-day member): %v", err)
+	}
+	calls := client.callsFor("restrictChatMember")
+	if len(calls) != 2 || calls[0].Params["user_id"] != int64(801) || calls[1].Params["user_id"] != int64(802) {
+		t.Errorf("Shotgun (multi-day member): restrictions = %v, want 801 then 802 once each", calls)
+	}
+	if deaths := duelistDeaths(t, 801); deaths != 1 {
+		t.Errorf("Shotgun (multi-day member): deaths = %d, want 1", deaths)
+	}
+}
+
+func TestShotgunVariantCase(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	seedChatStats(777)
+	if err := Shotgun(bot, testContext(bot, "/GIGABITE@TestBot", testUser(100))); err != nil {
+		t.Fatalf("Shotgun (GIGABITE): %v", err)
+	}
+	if texts := client.sentTexts(); len(texts) != 1 || !strings.Contains(texts[0], "сделал кусь чату") {
+		t.Errorf("Shotgun (GIGABITE) sent %q, want bite message", texts)
+	}
+	client.Calls = nil
+	if err := Shotgun(bot, testContext(bot, "/MEGAMLEM", testUser(100))); err != nil {
+		t.Fatalf("Shotgun (MEGAMLEM): %v", err)
+	}
+	if n := len(client.callsFor("sendPhoto")); n != 1 {
+		t.Errorf("Shotgun (MEGAMLEM): sendPhoto calls = %d, want the megamlem picture", n)
+	}
+}
+
 func TestBlessingTop(t *testing.T) {
 	bot, client := setupTestEnv(t)
 
@@ -473,5 +587,18 @@ func TestBlessingTop(t *testing.T) {
 	texts = client.sentTexts()
 	if len(texts) != 1 || !strings.Contains(texts[0], "1. Тест - 5 раз") || !strings.Contains(texts[0], "2. 777 - 3 раз") {
 		t.Errorf("BlessingTop sent %q, want ranked top", texts)
+	}
+}
+
+func TestBlessingTopEscapesNames(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	seedUser(42, "test42", "<b>Bob & co")
+	DB.Create(&Duelist{UserID: 42, Deaths: 5})
+	if err := BlessingTop(bot, testContext(bot, "/blessingtop", testUser(42))); err != nil {
+		t.Fatalf("BlessingTop: %v", err)
+	}
+	texts := client.sentTexts()
+	if len(texts) != 1 || !strings.Contains(texts[0], "1. &lt;b&gt;Bob &amp; co - 5 раз") || strings.Contains(texts[0], "<b>") {
+		t.Errorf("BlessingTop sent %q, want the stored name HTML escaped", texts)
 	}
 }

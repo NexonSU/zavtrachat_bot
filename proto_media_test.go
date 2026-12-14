@@ -207,6 +207,8 @@ func TestProtoMediaSkipsEmptyAndUnsupportedMessages(t *testing.T) {
 				&tg.MessageEmpty{ID: 1},
 				&tg.Message{ID: 2, PeerID: &tg.PeerChannel{ChannelID: 10}},
 				&tg.Message{ID: 3, PeerID: &tg.PeerChannel{ChannelID: 10}, Media: &tg.MessageMediaDocument{Document: &tg.DocumentEmpty{ID: 3}}},
+				protoDocumentMessage("audio/mpeg", true),
+				protoDocumentMessage("application/pdf", false),
 				protoDocumentMessage("image/jpeg", false),
 			)
 			if err := handler(bot, testContext(bot, "/"+command, testUser(42)), tg.NewClient(transport), context.Background()); err != nil {

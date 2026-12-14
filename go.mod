@@ -3,7 +3,6 @@ module github.com/NexonSU/zavtrachat_bot
 go 1.27.4
 
 require (
-	github.com/Jeffail/tunny v0.1.4
 	github.com/NexonSU/go-ytdlp v0.0.0-20260129133802-632315d9ba56
 	github.com/PaulSonOfLars/gotgbot/v2 v2.0.0-rc.37
 	github.com/arran4/golang-ical v0.3.8

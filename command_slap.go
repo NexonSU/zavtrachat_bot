@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"html"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
@@ -14,10 +15,10 @@ func Slap(bot *gotgbot.Bot, context *ext.Context) error {
 	if IsAdminOrModer(context.Message.From.Id) {
 		action = "дал отцовского леща"
 	}
-	target, err := FindUserInMessage(*context.Message)
+	target, err := FindCommandTarget(context.Message)
 	if err != nil {
 		return err
 	}
-	_, err = context.EffectiveChat.SendMessage(bot, (fmt.Sprintf("👋 <b>%v</b> %v %v", UserFullName(context.Message.From), action, MentionUser(&target))), &gotgbot.SendMessageOpts{ParseMode: gotgbot.ParseModeHTML})
+	_, err = context.EffectiveChat.SendMessage(bot, (fmt.Sprintf("👋 <b>%v</b> %v %v", html.EscapeString(UserFullName(context.Message.From)), action, MentionUser(&target))), &gotgbot.SendMessageOpts{ParseMode: gotgbot.ParseModeHTML})
 	return err
 }

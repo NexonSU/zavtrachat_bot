@@ -19,7 +19,7 @@ func newBotDispatcher() *ext.Dispatcher {
 	dispatcher := ext.NewDispatcher(&ext.DispatcherOpts{
 		// If an error is returned by a handler, log it and continue going.
 		Error: func(bot *gotgbot.Bot, context *ext.Context, err error) ext.DispatcherAction {
-			details := updateContext(context)
+			details := redactToken(updateContext(context))
 			safeError := redactToken(err.Error())
 			text := "Ошибка: " + html.EscapeString(safeError) + "\n\n" + details
 			var reportErr error
@@ -43,7 +43,12 @@ func newBotDispatcher() *ext.Dispatcher {
 	return dispatcher
 }
 
-func BotInit() error {
+func BotInit() (err error) {
+	defer func() {
+		if err != nil {
+			err = errors.New(redactToken(err.Error()))
+		}
+	}()
 	// In gotgbot rc.36 BotOpts.RequestOpts only applies to the initial GetMe.
 	// To make ALL API calls use the custom API URL, it must be set as the
 	// DefaultRequestOpts on the bot client.
@@ -63,6 +68,7 @@ func BotInit() error {
 	}
 	// Create updater and dispatcher.
 	dispatcher := newBotDispatcher()
+	registerBotHandlers(dispatcher)
 	updater := ext.NewUpdater(dispatcher, &ext.UpdaterOpts{
 		UnhandledErrFunc: ErrorReporting,
 	})
@@ -148,7 +154,7 @@ func ErrorReporting(err error) {
 	}
 	// The notice itself is not reported: SysAdminReply answers through the same
 	// Bot, so a failure here would feed ErrorReporting its own error.
-	SysAdminReply(safeError)
+	SysAdminReply(html.EscapeString(safeError))
 }
 
 func redactToken(s string) string {
@@ -347,7 +353,7 @@ func (m *GlobalMiddleware) HandleUpdate(b *gotgbot.Bot, cntx *ext.Context) error
 		// Sending can wait on Telegram. The shared state and report cooldown
 		// are already updated, so other updates never wait for this request.
 		Logger.Warn("[SPAM] " + logText)
-		SysAdminReply(fmt.Sprintf("Возможно спам.\nType: %s\nSender: %s\nChat: %s\nText: <code>%s</code>", cntx.GetType(), sender, chat, text))
+		SysAdminReply(redactToken(fmt.Sprintf("Возможно спам.\nType: %s\nSender: %s\nChat: %s\nText: <code>%s</code>", cntx.GetType(), html.EscapeString(sender), html.EscapeString(chat), html.EscapeString(text))))
 	}
 	return nil
 }
