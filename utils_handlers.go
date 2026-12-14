@@ -84,20 +84,20 @@ func Remove(bot *gotgbot.Bot, context *ext.Context) error {
 func RemoveJoinMessageAndJoinUser(bot *gotgbot.Bot, context *ext.Context) error {
 	Remove(bot, context)
 	for _, user := range context.Message.NewChatMembers {
-		context.EffectiveChat.Unban(bot, user.Id, nil)
+		_ = unbanIfBanned(bot, context.EffectiveChat.Id, user.Id)
 	}
 	return nil
 }
 
 func OnChatMember(bot *gotgbot.Bot, context *ext.Context) error {
-	if context.EffectiveChat.Id == Config.ReserveChat {
-		bot.UnbanChatMember(context.EffectiveChat.Id, context.ChatMember.From.Id, nil)
-	}
 	//User update
 	// GetUser() returns a value; gorm needs an addressable pointer, so copy
 	// it into a local variable first (passing the value directly panics in
 	// the create callback: "reflect.Value.SetInt using unaddressable value").
 	chatUser := context.ChatMember.NewChatMember.GetUser()
+	if context.EffectiveChat.Id == Config.ReserveChat && context.ChatMember.NewChatMember.GetStatus() == "member" {
+		_ = unbanIfBanned(bot, context.EffectiveChat.Id, chatUser.Id)
+	}
 	if err := saveUser(&DB, chatUser); err != nil {
 		ErrorReporting(err)
 	}
@@ -111,7 +111,7 @@ func OnText(bot *gotgbot.Bot, context *ext.Context) error {
 	if context.EffectiveChat.Id == Config.ReserveChat {
 		context.EffectiveMessage.Delete(bot, nil)
 		if !IsAdminOrModer(context.EffectiveUser.Id) && bot.Id != context.EffectiveUser.Id {
-			bot.UnbanChatMember(context.EffectiveChat.Id, context.EffectiveUser.Id, nil)
+			_ = unbanIfBanned(bot, context.EffectiveChat.Id, context.EffectiveUser.Id)
 		}
 	}
 

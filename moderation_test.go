@@ -123,6 +123,27 @@ func TestKick(t *testing.T) {
 	}
 }
 
+func TestKickUnbanFailure(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	ctx := testReplyContext(bot, "/kick", testUser(100), testMessage("hi", &targetUser))
+	client.setResult("unbanChatMember", []byte("false"))
+	start := time.Now()
+	if err := Kick(bot, ctx); err == nil {
+		t.Fatal("expected an error for failed unban")
+	}
+	bans := client.callsFor("banChatMember")
+	if len(bans) != 1 || len(client.sentTexts()) != 0 {
+		t.Fatalf("unexpected kick result: %v %q", bans, client.sentTexts())
+	}
+	assertUntilDate(t, bans[0].Params, start.Add(time.Minute))
+
+	client.clearCalls()
+	client.setResult("banChatMember", []byte("false"))
+	if err := Kick(bot, ctx); err == nil || len(client.callsFor("unbanChatMember")) != 0 {
+		t.Error("attempted to unban after a rejected ban")
+	}
+}
+
 func TestMute(t *testing.T) {
 	bot, client := setupTestEnv(t)
 
@@ -227,8 +248,8 @@ func TestUnban(t *testing.T) {
 	if err := Unban(bot, testReplyContext(bot, "/unban", testUser(100), replyTo)); err != nil {
 		t.Fatalf("Unban: %v", err)
 	}
-	if n := len(client.callsFor("unbanChatMember")); n != 1 {
-		t.Errorf("Unban: unbanChatMember calls = %d, want 1", n)
+	if calls := client.callsFor("unbanChatMember"); len(calls) != 1 || calls[0].Params["only_if_banned"] != true {
+		t.Errorf("Unban: expected only_if_banned, got %+v", calls)
 	}
 	texts = client.sentTexts()
 	if len(texts) != 1 || !strings.Contains(texts[0], "разбанен") {

@@ -187,7 +187,7 @@ func TestRegisteredReserveChatRouting(t *testing.T) {
 	processTestUpdate(t, dispatcher, bot, &gotgbot.Update{UpdateId: 1, Message: ordinary})
 	time.Sleep(200 * time.Millisecond)
 	unbans := client.callsFor("unbanChatMember")
-	if len(unbans) != 1 || unbans[0].Params["user_id"] != int64(42) {
+	if len(unbans) != 1 || unbans[0].Params["user_id"] != int64(42) || unbans[0].Params["only_if_banned"] != true {
 		t.Fatalf("ordinary reserve message: unbans = %+v, want the sender 42", unbans)
 	}
 	var saved gotgbot.User
@@ -205,7 +205,7 @@ func TestRegisteredReserveChatRouting(t *testing.T) {
 		t.Fatalf("join message: deleteMessage calls = %d, want 1", n)
 	}
 	unbans = client.callsFor("unbanChatMember")
-	if len(unbans) != 1 || unbans[0].Params["user_id"] != int64(777) {
+	if len(unbans) != 1 || unbans[0].Params["user_id"] != int64(777) || unbans[0].Params["only_if_banned"] != true {
 		t.Fatalf("join message: unbans = %+v, want only the new member 777", unbans)
 	}
 }

@@ -23,9 +23,20 @@ func Unban(bot *gotgbot.Bot, context *ext.Context) error {
 		_, err = bot.SendAnimation(context.Message.Chat.Id, gotgbot.InputFileByID("CgACAgQAAx0CQvXPNQABH62yYQHUkpaPOe79NW4ZnwYZWCNJXW8AAgoBAAK-qkVQnRXXGK03dEMgBA"), &gotgbot.SendAnimationOpts{ParseMode: gotgbot.ParseModeHTML, ReplyParameters: &gotgbot.ReplyParameters{MessageId: context.Message.MessageId, AllowSendingWithoutReply: true}})
 		return err
 	}
-	_, err = bot.UnbanChatMember(context.Message.Chat.Id, target.Id, nil)
-	if err != nil {
+	if err := unbanIfBanned(bot, context.Message.Chat.Id, target.Id); err != nil {
 		return err
 	}
 	return Reply(fmt.Sprintf("%s разбанен.", MentionUser(&target)), *context)
+}
+
+// Without only_if_banned Telegram also removes current members from the group.
+func unbanIfBanned(bot *gotgbot.Bot, chatID, userID int64) error {
+	ok, err := bot.UnbanChatMember(chatID, userID, &gotgbot.UnbanChatMemberOpts{OnlyIfBanned: true})
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("Telegram отклонил снятие бана")
+	}
+	return nil
 }
