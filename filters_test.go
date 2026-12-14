@@ -146,7 +146,7 @@ func TestCheckUserBan(t *testing.T) {
 		t.Fatalf("CheckUserBan (restricted): %v", err)
 	}
 	texts = client.sentTexts()
-	if len(texts) != 1 || !strings.Contains(texts[0], "умир") {
+	if len(texts) != 1 || !strings.Contains(texts[0], "умир") || !strings.Contains(texts[0], "бессрочное") {
 		t.Errorf("CheckUserBan (restricted) sent %q, want muted warning", texts)
 	}
 
@@ -158,6 +158,27 @@ func TestCheckUserBan(t *testing.T) {
 	}
 	if texts := client.sentTexts(); len(texts) != 0 {
 		t.Errorf("CheckUserBan (member) sent %q, want nothing", texts)
+	}
+}
+
+func TestCheckUserBanDeadline(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	ctx := testReplyContext(bot, "привет", testUser(42), testMessage("hi", &targetUser))
+	for _, status := range []string{"kicked", "restricted"} {
+		for _, seconds := range []int64{-1, 90} {
+			client.clearCalls()
+			client.setResult("getChatMember", []byte(fmt.Sprintf(`{"status":%q,"user":{"id":777,"first_name":"Тест"},"until_date":%d}`, status, time.Now().Unix()+seconds)))
+			if err := CheckUserBan(bot, ctx); err != nil {
+				t.Fatal(err)
+			}
+			texts := client.sentTexts()
+			if seconds < 0 && len(texts) != 0 {
+				t.Errorf("expired %s: %q", status, texts)
+			}
+			if seconds > 0 && (len(texts) != 1 || !strings.Contains(texts[0], "Осталось 1 минута")) {
+				t.Errorf("active %s: %q", status, texts)
+			}
+		}
 	}
 }
 

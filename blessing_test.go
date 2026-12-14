@@ -371,6 +371,49 @@ func TestKillVariantFromCaptionAndCase(t *testing.T) {
 	}
 }
 
+func TestMegabiteDuration(t *testing.T) {
+	for _, variant := range []string{"text", "caption", "ricochet"} {
+		t.Run(variant, func(t *testing.T) {
+			bot, client := setupTestEnv(t)
+			ctx := testReplyContext(bot, "/MEGABITE@testbot", testUser(100), testMessage("hi", &targetUser))
+			if variant == "caption" {
+				ctx.Message.Caption, ctx.Message.Text = ctx.Message.Text, ""
+			}
+			if variant == "ricochet" {
+				client.setMemberStatus(777, "administrator")
+				seedChatStats(555)
+			}
+			start := time.Now()
+			if err := Kill(bot, ctx); err != nil {
+				t.Fatal(err)
+			}
+			calls := client.callsFor("restrictChatMember")
+			texts := client.sentTexts()
+			if len(calls) != 1 || len(texts) != 1 {
+				t.Fatalf("calls=%v messages=%q", calls, texts)
+			}
+			seconds := announcedSeconds(t, texts[0])
+			if variant == "ricochet" {
+				if calls[0].Params["user_id"] != int64(555) || seconds != 60 || strings.Contains(texts[0], "бессроч") {
+					t.Errorf("unexpected ricochet: %v %q", calls, texts)
+				}
+				assertUntilDate(t, calls[0].Params, start.Add(time.Minute))
+				return
+			}
+			if until := calls[0].Params["until_date"]; until != nil && until != int64(0) {
+				t.Errorf("permanent mute has deadline %v", until)
+			}
+			if seconds < 11*1048576*60 || seconds != muteSeconds(t, 777) || !strings.Contains(texts[0], "мут бессрочный") {
+				t.Errorf("missing game duration or actual restriction: %q", texts)
+			}
+			var event MuteEvent
+			if err := DB.Where("user_id = ?", 777).First(&event).Error; err != nil || !event.Muted || event.UntilDate != 0 {
+				t.Errorf("unexpected mute history: %+v, %v", event, err)
+			}
+		})
+	}
+}
+
 func TestRedemption(t *testing.T) {
 	bot, client := setupTestEnv(t)
 

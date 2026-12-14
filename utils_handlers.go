@@ -171,12 +171,20 @@ func CheckUserBan(bot *gotgbot.Bot, context *ext.Context) error {
 	if mcm.Status == "left" {
 		return Reply(fmt.Sprintf("%v не сможет ответить, т.к. вышел из чата.", MentionUser(&user)), *context)
 	}
-	if mcm.Status == "kicked" {
-		return Reply(fmt.Sprintf("%v не сможет ответить, т.к. был забанен в чате.", MentionUser(&user)), *context)
-	}
-	if !mcm.CanSendMessages && mcm.Status == "restricted" {
-		duration := (mcm.UntilDate - time.Now().Local().Unix()) / 60
-		return Reply(fmt.Sprintf("%v не сможет ответить, т.к. умир.\nРеспавн через %d %v.", MentionUser(&user), duration, ruPlural(duration, "минуту", "минуты", "минут")), *context)
+	if mcm.Status == "kicked" || (mcm.Status == "restricted" && !mcm.CanSendMessages) {
+		reason := "умир"
+		if mcm.Status == "kicked" {
+			reason = "был забанен"
+		}
+		remaining := mcm.UntilDate - time.Now().Unix()
+		deadline := "Ограничение бессрочное."
+		if mcm.UntilDate != 0 {
+			if remaining <= 0 {
+				return nil
+			}
+			deadline = "Осталось " + formatDuration(remaining) + "."
+		}
+		return Reply(fmt.Sprintf("%v не сможет ответить, т.к. %s.\n%s", MentionUser(&user), reason, deadline), *context)
 	}
 	return nil
 }
