@@ -218,21 +218,23 @@ func TestPostgresPidorLeaderboards(t *testing.T) {
 	if err := DB.Create(&PidorList{Id: 777, Username: "target", FirstName: "Цель"}).Error; err != nil {
 		t.Fatal(err)
 	}
-	for day := 1; day <= 3; day++ {
-		if err := DB.Create(&PidorStats{UserID: 777, Date: time.Date(year, 1, day, 12, 0, 0, 0, time.Local)}).Error; err != nil {
+	start := time.Date(year, 1, 1, 0, 0, 0, 0, time.Local)
+	next := start.AddDate(1, 0, 0)
+	for _, moment := range []time.Time{start, start.AddDate(0, 5, 0), next.Add(-time.Second), next} {
+		if err := DB.Create(&PidorStats{UserID: 777, Date: moment}).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, c := range []struct {
-		command string
-		handler func(*gotgbot.Bot, *ext.Context) error
-	}{{"/pidorstats", Pidorstats}, {"/pidorall", Pidorall}} {
+		command, want string
+		handler       func(*gotgbot.Bot, *ext.Context) error
+	}{{"/pidorstats", "1. target - 3 раза", Pidorstats}, {"/pidorall", "1. target - 4 раза", Pidorall}} {
 		client.Calls = nil
 		if err := c.handler(bot, testContext(bot, c.command, testUser(42))); err != nil {
 			t.Fatalf("%s: %v", c.command, err)
 		}
-		if texts := client.sentTexts(); len(texts) != 1 || !strings.Contains(texts[0], "1. target - 3 раза") {
-			t.Errorf("%s sent %q, want target - 3", c.command, texts)
+		if texts := client.sentTexts(); len(texts) != 1 || !strings.Contains(texts[0], c.want) {
+			t.Errorf("%s sent %q, want %q", c.command, texts, c.want)
 		}
 	}
 }
