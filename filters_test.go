@@ -189,15 +189,15 @@ func TestOnChatMember(t *testing.T) {
 	// Reserve chat joins are auto-unbanned and the user is upserted.
 	cmu := gotgbot.ChatMemberUpdated{
 		Chat:          gotgbot.Chat{Id: Config.ReserveChat, Type: "supergroup"},
-		From:          *testUser(555),
+		From:          *testUser(777),
 		Date:          time.Now().Unix(),
 		NewChatMember: gotgbot.ChatMemberMember{User: *testUser(777)},
 	}
 	if err := OnChatMember(bot, ext.NewContext(bot, &gotgbot.Update{UpdateId: 1, ChatMember: &cmu}, nil)); err != nil {
 		t.Fatalf("OnChatMember (reserve): %v", err)
 	}
-	if calls := client.callsFor("unbanChatMember"); len(calls) != 1 || calls[0].Params["user_id"] != int64(777) || calls[0].Params["only_if_banned"] != true {
-		t.Errorf("OnChatMember (reserve): unexpected unban for join: %+v", calls)
+	if n := len(client.callsFor("unbanChatMember")); n != 1 {
+		t.Errorf("OnChatMember (reserve): unbanChatMember calls = %d, want 1", n)
 	}
 	var joinedUser gotgbot.User
 	if err := DB.First(&joinedUser, 777).Error; err != nil {

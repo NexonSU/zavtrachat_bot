@@ -276,7 +276,7 @@ other parts of the bot are unchanged. The server owner can read these events usi
 `journalctl -u telegram-go-chatbot --since today | grep -E 'handler performance|database performance'`.
 
 ### Handlers without commands
-- **`reserve_chat`** — optional separate group. The bot deletes join and leave notices and ordinary messages, saving the senders in the database. Joining or posting keeps the member in the group.
+- **`reserve_chat`** — deletes join/leave system messages and adds users to the DB.
 - **`channel`** — forwards channel posts into the chat; with `stream_channel` set, duplicates them there.
 - **Inline mode** — `@botname <text>` returns the saved gets.
 - **Reactions** in the main chat.
@@ -321,7 +321,7 @@ never reaches the image (`.dockerignore`).
 | `ZAVTRA_APP_ID`, `ZAVTRA_APP_HASH` | credentials of the MTProto app, used by `/meow`, `/woof`, `/meme` |
 | `ZAVTRA_ALLOWED_UPDATES` | which updates to request (defaults to `message,channel_post,callback_query,chat_member`) |
 | `ZAVTRA_LISTEN`, `ZAVTRA_ENDPOINT_PUBLIC_URL`, `ZAVTRA_MAX_CONNECTIONS` | webhook mode; if empty — long polling |
-| `ZAVTRA_RESERVE_CHAT` | optional reserve group ID where the bot deletes messages. Leave empty to disable |
+| `ZAVTRA_RESERVE_CHAT` | chat where join/leave messages are deleted |
 | `ZAVTRA_CHANNEL`, `ZAVTRA_STREAM_CHANNEL` | channel to forward posts from, and where to duplicate them |
 | `ZAVTRA_ADMINS`, `ZAVTRA_MODERS`, `ZAVTRA_SYSADMIN` | IDs with moderation rights (comma separated lists); `ZAVTRA_SYSADMIN` gets start, error and anti-spam notifications as ephemeral messages in the main chat (only they can read them, Telegram destroys them by the chat's ephemeral message setting; needs a self-hosted Bot API) |
 | `ZAVTRA_CURRENCY_KEY` | CoinMarketCap API key for `/cur` |

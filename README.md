@@ -304,7 +304,7 @@ MTProto-хранилища и сторонние SQL-клиенты в счёт�
 `journalctl -u telegram-go-chatbot --since today | grep -E 'handler performance|database performance'`.
 
 ### Обработчики без команд
-- **`reserve_chat`** — необязательная отдельная группа. Бот удаляет сообщения о входе и выходе, а также обычные сообщения, сохраняя их авторов в базе. За вход или обычное сообщение участника не исключают.
+- **`reserve_chat`** — удаляет системные сообщения о входе/выходе и добавляет юзеров в БД.
 - **`channel`** — пересылает посты канала в чат; при заданном `stream_channel` дублирует туда.
 - **Inline-режим** — `@botname <текст>` отдаёт сохранённые геты.
 - **Реакции** в основном чате.
@@ -348,7 +348,7 @@ Docker: `docker run --env-file .env`, в compose `env_file: .env`, в systemd `E
 | `ZAVTRA_APP_ID`, `ZAVTRA_APP_HASH` | учётные данные MTProto-приложения для `/meow`, `/woof`, `/meme` |
 | `ZAVTRA_ALLOWED_UPDATES` | какие апдейты запрашивать (по умолчанию `message,channel_post,callback_query,chat_member`) |
 | `ZAVTRA_LISTEN`, `ZAVTRA_ENDPOINT_PUBLIC_URL`, `ZAVTRA_MAX_CONNECTIONS` | webhook-режим; если пусто — long polling |
-| `ZAVTRA_RESERVE_CHAT` | ID резервной группы, где бот удаляет сообщения. Оставьте пустым, если такой группы нет |
+| `ZAVTRA_RESERVE_CHAT` | чат, где удаляются сообщения о входе/выходе |
 | `ZAVTRA_CHANNEL`, `ZAVTRA_STREAM_CHANNEL` | канал для пересылки постов и куда их дублировать |
 | `ZAVTRA_ADMINS`, `ZAVTRA_MODERS`, `ZAVTRA_SYSADMIN` | ID с правами модерации (списки через запятую); `ZAVTRA_SYSADMIN` получает уведомления о старте, ошибках и антиспаме эфемерными сообщениями в основном чате (видит только он, Telegram удаляет их по настройке «эфемерные сообщения» чата; нужен self-hosted Bot API) |
 | `ZAVTRA_CURRENCY_KEY` | CoinMarketCap API key для `/cur` |

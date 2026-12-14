@@ -176,36 +176,44 @@ func TestRegisteredCallbackFailureReportsPrivately(t *testing.T) {
 	assertDuelReleased(t)
 }
 
+// The archived reserve chat consumes all ordinary messages before OnText.
+// The unban call intentionally removes a new member without a permanent ban.
 func TestRegisteredReserveChatRouting(t *testing.T) {
 	bot, client := setupTestEnv(t)
 	Config.AntiSpamCount = 100
 	dispatcher := newBotDispatcher()
 	registerBotHandlers(dispatcher)
 
-	ordinary := testMessage("привет", testUser(42))
-	ordinary.Chat = gotgbot.Chat{Id: Config.ReserveChat, Type: "supergroup"}
-	processTestUpdate(t, dispatcher, bot, &gotgbot.Update{UpdateId: 1, Message: ordinary})
-	time.Sleep(200 * time.Millisecond)
-	unbans := client.callsFor("unbanChatMember")
-	if len(unbans) != 1 || unbans[0].Params["user_id"] != int64(42) || unbans[0].Params["only_if_banned"] != true {
-		t.Fatalf("ordinary reserve message: unbans = %+v, want the sender 42", unbans)
-	}
-	var saved gotgbot.User
-	if err := DB.First(&saved, 42).Error; err != nil {
-		t.Fatalf("ordinary reserve message: sender not saved: %v", err)
-	}
-
-	client.clearCalls()
-	join := testMessage("", testUser(42))
-	join.Chat = gotgbot.Chat{Id: Config.ReserveChat, Type: "supergroup"}
-	join.NewChatMembers = []gotgbot.User{{Id: 777, FirstName: "Первый"}}
-	processTestUpdate(t, dispatcher, bot, &gotgbot.Update{UpdateId: 2, Message: join})
-	time.Sleep(200 * time.Millisecond)
-	if n := len(client.callsFor("deleteMessage")); n != 1 {
-		t.Fatalf("join message: deleteMessage calls = %d, want 1", n)
-	}
-	unbans = client.callsFor("unbanChatMember")
-	if len(unbans) != 1 || unbans[0].Params["user_id"] != int64(777) || unbans[0].Params["only_if_banned"] != true {
-		t.Fatalf("join message: unbans = %+v, want only the new member 777", unbans)
+	for i, event := range []string{"ordinary", "join", "leave"} {
+		t.Run(event, func(t *testing.T) {
+			client.clearCalls()
+			msg := testMessage("", testUser(42))
+			msg.Chat = gotgbot.Chat{Id: Config.ReserveChat, Type: "supergroup"}
+			switch event {
+			case "ordinary":
+				msg.Text = "привет"
+			case "join":
+				msg.NewChatMembers = []gotgbot.User{*testUser(777)}
+			case "leave":
+				msg.LeftChatMember = testUser(777)
+			}
+			processTestUpdate(t, dispatcher, bot, &gotgbot.Update{UpdateId: int64(i + 1), Message: msg})
+			deletes := client.callsFor("deleteMessage")
+			if len(deletes) != 1 || deletes[0].Params["chat_id"] != Config.ReserveChat || deletes[0].Params["message_id"] != msg.MessageId {
+				t.Fatalf("unexpected reserve chat deletion: %+v", deletes)
+			}
+			unbans := client.callsFor("unbanChatMember")
+			if event == "join" {
+				if len(unbans) != 1 || unbans[0].Params["chat_id"] != Config.ReserveChat || unbans[0].Params["user_id"] != int64(777) || unbans[0].Params["only_if_banned"] == true {
+					t.Fatalf("expected removal of the new member only: %+v", unbans)
+				}
+			} else if len(unbans) != 0 {
+				t.Fatalf("unexpected membership change: %+v", unbans)
+			}
+			var saved int64
+			if err := DB.Model(&gotgbot.User{}).Where("id = ?", msg.From.Id).Count(&saved).Error; err != nil || saved != 0 {
+				t.Fatalf("reserve message reached the regular sender cache: count=%d, err=%v", saved, err)
+			}
+		})
 	}
 }

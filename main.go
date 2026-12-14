@@ -205,11 +205,7 @@ func registerBotHandlers(dispatcher *ext.Dispatcher) {
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Equal("russianroulette_deny"), measureHandler("callback:roulette_deny", Deny)))
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix(salvationListPrefix), measureHandler("callback:salvationlist", SalvationListCallback)))
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix(blessListPrefix), measureHandler("callback:blesslist", BlessListCallback)))
-	reserveChat := message.ChatID(Config.ReserveChat)
-	reserveMembership := func(msg *gotgbot.Message) bool {
-		return reserveChat(msg) && (message.NewChatMembers(msg) || message.LeftChatMember(msg))
-	}
-	dispatcher.AddHandler(handlers.Message{Response: measureHandler("event:reserve", RemoveJoinMessageAndJoinUser), Filter: reserveMembership})
+	dispatcher.AddHandler(handlers.Message{Response: measureHandler("event:reserve", RemoveJoinMessageAndJoinUser), Filter: message.ChatID(Config.ReserveChat)})
 	dispatcher.AddHandler(handlers.Message{AllowChannel: true, Response: measureHandler("event:channel", ForwardChannelPost), Filter: message.ChatID(Config.Channel)})
 	dispatcher.AddHandler(handlers.NewMessage(nil, measureHandler("event:message", OnText)))
 	dispatcher.AddHandler(handlers.NewInlineQuery(nil, measureHandler("event:inline", GetInline)))
