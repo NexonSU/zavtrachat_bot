@@ -10,9 +10,8 @@ import (
 )
 
 // TestStartupReport covers the startup notice: the operational facts have to
-// be in it, and nothing that authenticates anything — the token is not in it
-// at all, the DSN and the proxy keep their host and user name but lose the
-// password, the app hash and the API keys are reported as presence.
+// be in it. The DSN and token are absent, proxy credentials are masked,
+// and the app hash and API keys are reported as presence.
 func TestStartupReport(t *testing.T) {
 	bot, _ := setupTestEnv(t)
 
@@ -38,7 +37,7 @@ func TestStartupReport(t *testing.T) {
 		"has finished starting up",
 		"@testbot (1)",
 		"Connection: webhook: listen 127.0.0.1:8080, url http://example.invalid, max 40",
-		"sqlite, postgres://zavtra@db.example:5432/zavtra (",
+		"Database: sqlite (",
 		"Bot API: http://127.0.0.1:8081, datadir /var/lib/telegram-bot-api",
 		"Chats: main -100, reserve -200, comments -300, channel -, stream -",
 		"Moderation: admins 1, moders 1, sysadmin 100, antispam 3 msg per 30s",
@@ -57,7 +56,7 @@ func TestStartupReport(t *testing.T) {
 	}
 
 	for _, secret := range []string{
-		"SECRETTOKEN",
+		"SECRETTOKEN", "db.example", "postgres://",
 		"SECRETPASS",
 		"SECRETHASH",
 		"SECRETKEY",
@@ -100,27 +99,25 @@ func TestBuildInfo(t *testing.T) {
 	}
 }
 
-// TestRedactDSN covers the DSN forms the report has to sanitize: a URL DSN
-// keeps the user name and drops the password, a keyword DSN keeps everything
-// but the password, a local path has nothing to drop.
-func TestRedactDSN(t *testing.T) {
-	for _, c := range []struct{ in, want string }{
-		{"postgres://zavtra:secret@db.example:5432/zavtra?sslmode=disable", "postgres://zavtra@db.example:5432/zavtra?sslmode=disable"},
-		{"host=localhost user=zavtra password=secret dbname=zavtra port=5432", "host=localhost user=zavtra password=*** dbname=zavtra port=5432"},
-		{"postgres://zavtra@db.example/zavtra?password=secret&sslmode=disable", "postgres://zavtra@db.example/zavtra?password=***&sslmode=disable"},
-		{"postgres://db.example/zavtra?sslmode=disable&PassWord=secret&sslpassword=keysecret", "postgres://db.example/zavtra?sslmode=disable&PassWord=***&sslpassword=***"},
-		{"postgres://db.example/zavtra?password=abc#secret", "postgres://db.example/zavtra?password=***#***"},
-		{"postgres://db.example/zavtra?sslmode=disable#tail%20secret", "postgres://db.example/zavtra?sslmode=disable#***"},
-		{"host=localhost password='two words' dbname=zavtra", "host=localhost password=*** dbname=zavtra"},
-		{`host=localhost password='it\'s secret' dbname=zavtra`, "host=localhost password=*** dbname=zavtra"},
-		{`host=localhost password=two\ words dbname=zavtra`, "host=localhost password=*** dbname=zavtra"},
-		{"host=localhost password = 'unterminated secret", "host=localhost password = ***"},
-		{"host=localhost sslpassword=keysecret password=a;b dbname=zavtra", "host=localhost sslpassword=*** password=*** dbname=zavtra"},
-		{"file:/var/lib/zavtra/zavtra.db?mode=rwc", "file:/var/lib/zavtra/zavtra.db?mode=rwc"},
-		{"", "-"},
+func TestDatabaseInfoOmitsDSN(t *testing.T) {
+	setupTestEnv(t)
+	Config.DSN = ""
+	want := databaseInfo()
+	if !strings.HasPrefix(want, "sqlite (") || !strings.HasSuffix(want, " tables)") {
+		t.Fatalf("unexpected database report %q", want)
+	}
+	for _, dsn := range []string{
+		"postgres://user:exampleSecret@localhost/db",
+		"postgresql://user:exampleSecret@/db?host=localhost",
+		"postgres://user:exampleSecret@%2Ftmp/db",
+		"postgresql://user:exampleSecret@host1:5432,host2/db",
+		"postgres://localhost/db?password=exampleSecret",
+		"postgres://localhost/db? password =exampleSecret",
+		"host=localhost password='abc exampleSecret' dbname=test",
 	} {
-		if got := redactDSN(c.in); got != c.want {
-			t.Errorf("redactDSN(%q) = %q, want %q", c.in, got, c.want)
+		Config.DSN = dsn
+		if databaseInfo() != want {
+			t.Error("database report changed with DSN")
 		}
 	}
 }

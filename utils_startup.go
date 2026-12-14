@@ -5,7 +5,7 @@ package main
 // database, chats, moderation lists, tool versions.
 //
 // Nothing that authenticates anything belongs in the message. The bot token is
-// not in it at all, and the database DSN, the proxy URL, the MTProto app hash
+// absent, as is the database DSN. The proxy URL, the MTProto app hash
 // and the API keys are reported with the credentials stripped or as presence
 // ("set" / "not set").
 
@@ -16,7 +16,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"runtime/debug"
 	"strconv"
@@ -79,7 +78,7 @@ func connectionInfo(connectionType string) string {
 		dashIfEmpty(Config.Listen), dashIfEmpty(Config.EndpointPublicURL), Config.MaxConnections)
 }
 
-// databaseInfo names the driver, the DSN without its password, and how many
+// Never send the DSN to Telegram. Report just the driver and how many
 // tables the migration produced. gorm.DB reaches its Dialector through an
 // embedded *Config, so an uninitialized DB has a nil Config, not a nil
 // Dialector.
@@ -87,7 +86,7 @@ func databaseInfo() string {
 	if DB.Config == nil || DB.Config.Dialector == nil {
 		return "not initialized"
 	}
-	info := fmt.Sprintf("%v, %v", DB.Dialector.Name(), redactDSN(Config.DSN))
+	info := DB.Dialector.Name()
 	if tables, err := DB.Migrator().GetTables(); err == nil {
 		info = fmt.Sprintf("%v (%v tables)", info, len(tables))
 	}
@@ -130,39 +129,6 @@ func buildInfo() string {
 		}
 	}
 	return fmt.Sprintf("rev %v (%v, %v), %v", revision, modified, date, info)
-}
-
-// dsnPassword matches the password of a keyword style DSN ("host=x password=y"),
-// quoted ('two words') or with backslash escapes, as libpq reads it.
-var dsnPassword = regexp.MustCompile(`(?i)(\b(?:ssl)?password\s*=\s*)(?:'(?:[^'\\]|\\.)*'?|(?:[^\s\\]|\\.?)*)`)
-
-// redactDSN drops the password from a DSN: the user name of a URL DSN
-// ("postgres://user:secret@host/db") is kept and a password query parameter
-// becomes "password=***", the keyword form gets "password=***". A local path
-// (sqlite) has no credentials to drop.
-func redactDSN(dsn string) string {
-	if dsn == "" {
-		return "-"
-	}
-	if u, err := url.Parse(dsn); err == nil && u.Scheme != "" && u.Host != "" {
-		if u.User != nil {
-			u.User = url.User(u.User.Username())
-		}
-		params := strings.Split(u.RawQuery, "&")
-		for i, param := range params {
-			key, _, _ := strings.Cut(param, "=")
-			name, err := url.QueryUnescape(key)
-			if err != nil || strings.EqualFold(name, "password") || strings.EqualFold(name, "sslpassword") {
-				params[i] = key + "=***"
-			}
-		}
-		u.RawQuery = strings.Join(params, "&")
-		if u.Fragment != "" || u.RawFragment != "" {
-			u.Fragment, u.RawFragment = "***", ""
-		}
-		return u.String()
-	}
-	return dsnPassword.ReplaceAllString(dsn, "${1}***")
 }
 
 // redactProxy keeps the host and port of a proxy and drops its password
