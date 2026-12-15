@@ -37,5 +37,5 @@ func Revive(bot *gotgbot.Bot, context *ext.Context) error {
 	if err != nil {
 		return err
 	}
-	return Reply(fmt.Sprintf("%v возродился в чате.", MentionUser(&target)), *context)
+	return announceRestrictionRemoval(bot, context.Message, fmt.Sprintf("%v возродился в чате.", MentionUser(&target)))
 }

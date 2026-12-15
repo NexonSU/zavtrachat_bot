@@ -334,3 +334,53 @@ func TestRevive(t *testing.T) {
 		t.Errorf("Revive sent %q, want revive message", texts)
 	}
 }
+
+func TestRestrictionRemovalVisibility(t *testing.T) {
+	for _, name := range []string{"revive", "resurrect", "unmute", "unban"} {
+		t.Run(name, func(t *testing.T) {
+			bot, client := setupTestEnv(t)
+			var cmd commandList
+			for _, entry := range commandListConfig() {
+				if entry.command.Command == name {
+					cmd = entry
+					break
+				}
+			}
+			if cmd.response == nil {
+				t.Fatal("command missing")
+			}
+			ctx := testReplyContext(bot, "/"+name, testUser(100), testMessage("text", &targetUser))
+			ctx.Message.MessageId = 0
+			ctx.Message.EphemeralMessageId = 17
+			ctx.Message.MessageThreadId = 123
+			ctx.Message.IsTopicMessage = true
+			if err := cmd.response(bot, ctx); err != nil {
+				t.Fatal(err)
+			}
+			calls := client.callsFor("sendMessage")
+			if len(calls) != 1 {
+				t.Fatalf("want one announcement, got %d", len(calls))
+			}
+			p := calls[0].Params
+			if p["chat_id"] != ctx.Message.Chat.Id || p["message_thread_id"] != int64(123) ||
+				p["ephemeral_message_parameters"] != nil || p["reply_parameters"] != nil {
+				t.Errorf("want public announcement in original topic, got %v", p)
+			}
+
+			for _, userID := range []int64{100, 42} {
+				client.Calls = nil
+				if err := cmd.response(bot, testContext(bot, "/"+name, testUser(userID))); err != nil {
+					t.Fatal(err)
+				}
+				calls = client.callsFor("sendMessage")
+				if len(calls) != 1 {
+					t.Fatalf("want one private response, got %d", len(calls))
+				}
+				eph, _ := calls[0].Params["ephemeral_message_parameters"].(*gotgbot.EphemeralMessageParameters)
+				if eph == nil || eph.ReceiverUserId != userID {
+					t.Errorf("usage or denial should be private to %d", userID)
+				}
+			}
+		})
+	}
+}
