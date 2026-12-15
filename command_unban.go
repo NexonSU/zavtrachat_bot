@@ -26,7 +26,7 @@ func Unban(bot *gotgbot.Bot, context *ext.Context) error {
 	if err := unbanIfBanned(bot, context.Message.Chat.Id, target.Id); err != nil {
 		return err
 	}
-	return Reply(fmt.Sprintf("%s разбанен.", MentionUser(&target)), *context)
+	return announceRestrictionRemoval(bot, context.Message, fmt.Sprintf("%s разбанен.", MentionUser(&target)))
 }
 
 // Without only_if_banned Telegram also removes current members from the group.

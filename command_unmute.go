@@ -37,5 +37,5 @@ func Unmute(bot *gotgbot.Bot, context *ext.Context) error {
 	if err != nil {
 		return err
 	}
-	return Reply(fmt.Sprintf("%s снова может отправлять сообщения в чат.", MentionUser(&target)), *context)
+	return announceRestrictionRemoval(bot, context.Message, fmt.Sprintf("%s снова может отправлять сообщения в чат.", MentionUser(&target)))
 }

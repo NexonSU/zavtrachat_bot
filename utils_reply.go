@@ -20,6 +20,16 @@ func Reply(message string, context ext.Context) error {
 	return nil
 }
 
+// Announce successful removals without replying to a private command.
+func announceRestrictionRemoval(bot *gotgbot.Bot, msg *gotgbot.Message, text string) error {
+	opts := &gotgbot.SendMessageOpts{ParseMode: gotgbot.ParseModeHTML}
+	if msg.IsTopicMessage {
+		opts.MessageThreadId = msg.MessageThreadId
+	}
+	_, err := bot.SendMessage(msg.Chat.Id, text, opts)
+	return err
+}
+
 // SysAdminReply sends an operational notice to the main chat as an ephemeral
 // message: only the sysadmin of the config can read it, and Telegram destroys
 // it after the chat's ephemeral validity, so nothing piles up in the chat.
