@@ -32,3 +32,14 @@ MIT из корня репозитория: MIT покрывает исходн�
 - [PT Serif Bold](https://github.com/google/fonts/tree/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/ptserif) · [ptserif-OFL.txt](quote-fonts/ptserif-OFL.txt)
 - [Pangolin](https://github.com/google/fonts/tree/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/pangolin) · [pangolin-OFL.txt](quote-fonts/pangolin-OFL.txt)
 - [Russo One](https://github.com/google/fonts/tree/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/russoone) · [russoone-OFL.txt](quote-fonts/russoone-OFL.txt)
+
+## Шрифты и узоры /sweet
+
+Дополнительные шрифты встроены вместе с лицензиями SIL Open Font License 1.1.
+Go Bold, PT Serif Bold, Pangolin и Russo One используются совместно с /quote.
+20 новых пастельных узоров нарисованы кодом в `sweet_patterns.go`.
+
+- [Neucha](https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/neucha) · [neucha-OFL.txt](sweet-fonts/neucha-OFL.txt)
+- [Marmelad](https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/marmelad) · [marmelad-OFL.txt](sweet-fonts/marmelad-OFL.txt)
+- [Lobster](https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/lobster) · [lobster-OFL.txt](sweet-fonts/lobster-OFL.txt)
+- [Pacifico](https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/pacifico) · [pacifico-OFL.txt](sweet-fonts/pacifico-OFL.txt)
