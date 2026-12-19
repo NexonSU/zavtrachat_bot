@@ -87,6 +87,13 @@ func StatsTop(bot *gotgbot.Bot, context *ext.Context) error {
 			// meaningful words can fill all ten places, including old data.
 			Where("LOWER(stats_words.word) NOT IN ?", statsWordsStopList).
 			Group("stats.context_id, stats_words.word")
+		// Old counters include punctuation, numbers and links. Filter before LIMIT.
+		query = query.Where("stats_words.word NOT LIKE ? AND stats_words.word NOT LIKE ? AND stats_words.word NOT LIKE ?", "%/%", "%@%", "%.%")
+		if DB.Dialector.Name() == "postgres" {
+			query = query.Where("stats_words.word ~ ?", "[[:alpha:]А-Яа-яЁё]")
+		} else {
+			query = query.Where("stats_words.word GLOB ?", "*[A-Za-zА-Яа-яЁё]*")
+		}
 	} else {
 		query = DB.Model(&Stats{}).
 			Select("context_id", "SUM(count) AS total").
@@ -139,7 +146,7 @@ func StatsTop(bot *gotgbot.Bot, context *ext.Context) error {
 		case 3:
 			value = fmt.Sprintf("%d %v", row.Total, ruPlural(row.Total, "сообщение", "сообщения", "сообщений"))
 		case 4:
-			name = html.EscapeString(row.Word)
+			name = html.EscapeString(statsLemma(row.Word))
 			value = fmt.Sprintf("%d %v", row.Total, ruPlural(row.Total, "раз", "раза", "раз"))
 		}
 		fmt.Fprintf(&text, "%v. %v - %v\n", i+1, name, value)

@@ -202,6 +202,8 @@ rather than unrelated source text. The requester-only rejection is exactly:
 | `/date`, `/ping`, `/getid`, `/testrandom`, `/tldr` | server date, pong, user ID, randomness check, note about the TLDR button |
 | `/restart` | `os.Exit(0)` — restarts the bot (needs `Restart=always` in systemd) |
 
+Punctuation separates words even without whitespace. Links, numbers and standalone symbols are skipped. Internal hyphens and labels like PS5 are preserved. The leaderboard uses a local Golem Russian dictionary at display time, falling back to stored spellings for unknown or ambiguous words. Stem grouping and stored counts stay unchanged.
+
 `/stats words [day|week]` omits Russian and English stop words: conjunctions,
 pronouns, prepositions, particles, auxiliary verbs and some frequent adverbs.
 Short content words remain eligible. Filtering happens before selecting the

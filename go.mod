@@ -5,6 +5,7 @@ go 1.27.4
 require (
 	github.com/NexonSU/go-ytdlp v0.0.0-20260129133802-632315d9ba56
 	github.com/PaulSonOfLars/gotgbot/v2 v2.0.0-rc.37
+	github.com/aaaton/golem/v4/dicts/ru v0.0.0-20250408131944-3488790fc110
 	github.com/arran4/golang-ical v0.3.8
 	github.com/celestix/gotgproto v1.0.0-beta22.0.20260717065349-0ea177af28e8
 	github.com/cloudwego/eino v0.9.22
@@ -19,6 +20,7 @@ require (
 	github.com/neonxp/StemmerRu v0.0.0-20190528102440-5c7748b15e2f
 	github.com/u2takey/ffmpeg-go v0.5.0
 	golang.org/x/image v0.47.0
+	golang.org/x/net v0.61.0
 	golang.org/x/sync v0.24.0
 	golang.org/x/text v0.43.0
 	golang.org/x/time v0.16.0
@@ -30,6 +32,7 @@ require (
 require (
 	github.com/AnimeKaizoku/cacher v1.0.3 // indirect
 	github.com/ProtonMail/go-crypto v1.5.2 // indirect
+	github.com/aaaton/golem/v4 v4.0.2 // indirect
 	github.com/andybalholm/brotli v1.2.7 // indirect
 	github.com/aws/aws-sdk-go v1.55.8 // indirect
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
@@ -104,7 +107,6 @@ require (
 	golang.org/x/crypto v0.58.0 // indirect
 	golang.org/x/exp v0.0.0-20261014143641-f0251eb4aa3e // indirect
 	golang.org/x/mod v0.42.0 // indirect
-	golang.org/x/net v0.61.0 // indirect
 	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/tools v0.52.0 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect

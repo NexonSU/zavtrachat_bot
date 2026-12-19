@@ -68,8 +68,6 @@ func (c *AlbumCache) get(groupID string, now time.Time) []int64 {
 	return slices.Clone(c.groups[groupID])
 }
 
-var onlyWords = regexp.MustCompile(`[,.!?]+`)
-
 // Remove message
 func Remove(bot *gotgbot.Bot, context *ext.Context) error {
 	var err error

@@ -4,7 +4,6 @@ package main
 
 import (
 	"sort"
-	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -95,13 +94,9 @@ func recordMessageWords(text string, dayTimestamp int64) error {
 }
 
 func messageWordStats(text string, dayTimestamp int64) ([]Stats, error) {
-	text = strings.ToLower(onlyWords.ReplaceAllString(text, ""))
 	counts := make(map[string]int64)
 	var words []string
-	for word := range strings.SplitSeq(text, " ") {
-		if word == "" {
-			continue
-		}
+	for _, word := range statsTokens(text) {
 		if counts[word] == 0 {
 			words = append(words, word)
 		}
