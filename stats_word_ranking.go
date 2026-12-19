@@ -10,6 +10,7 @@ import (
 
 type wordDay struct {
 	Uses, Messages int64
+	DayTimestamp   int64
 	InPeriod       bool
 }
 
@@ -19,11 +20,14 @@ func wordMedian(values []float64) float64 {
 	return (values[(n-1)/2] + values[n/2]) / 2
 }
 
-// scoreWord uses the full active-day history to judge spikes, but only
-// sums the requested period. Never change the raw counters or dictionary.
-func scoreWord(days []wordDay) int64 {
+// Both the ranking and the report use the same calibration and daily decisions.
+type wordProfile struct {
+	total, largestThree, median, limit float64
+}
+
+func profileWord(days []wordDay) wordProfile {
 	if len(days) == 0 {
-		return 0
+		return wordProfile{}
 	}
 	values := make([]float64, len(days))
 	var total float64
@@ -40,8 +44,8 @@ func scoreWord(days []wordDay) int64 {
 	// With very little history a burst can be the entire sample. Use a
 	// conservative fixed allowance only when the other spam signals agree.
 	limit := float64(10)
+	median := wordMedian(values)
 	if len(days) > 3 {
-		median := wordMedian(values)
 		for i, v := range values {
 			values[i] = math.Abs(v - median)
 		}
@@ -50,27 +54,47 @@ func scoreWord(days []wordDay) int64 {
 		// Modified Z > 3.5. Require a fourfold jump even if MAD is zero.
 		limit = math.Ceil(max(limit, 4*median, median+3.5*mad/0.6745))
 	}
+	return wordProfile{total: total, largestThree: largestThree, median: median, limit: limit}
+}
+
+func (p wordProfile) adjust(d wordDay) (int64, string) {
+	uses := float64(d.Uses)
+	concentrated := uses >= 0.20*p.total || (p.largestThree >= 0.60*p.total && uses >= 0.05*p.total)
+	// Missing historic message totals are not zero-activity days.
+	highRate := d.Messages > 0 && uses >= 0.20*float64(d.Messages)
+	if d.Messages == 0 {
+		highRate = d.Uses >= 1000
+	}
+	count := d.Uses
+	if d.Messages > 0 {
+		count = min(count, d.Messages)
+	}
+	switch {
+	case d.Uses >= 50 && concentrated && highRate && uses > p.limit && float64(count) > p.limit:
+		return int64(p.limit), "сглажен пик"
+	case count < d.Uses:
+		return count, "лимит по сообщениям"
+	case d.Uses < 50:
+		return count, "меньше 50 употреблений"
+	case !concentrated:
+		return count, "малая доля в истории"
+	case !highRate && d.Messages == 0:
+		return count, "нет данных о сообщениях, меньше 1000 употреблений"
+	case !highRate:
+		return count, "меньше 20 на 100 сообщений"
+	default:
+		return count, "в пределах порога"
+	}
+}
+
+func scoreWord(days []wordDay) int64 {
+	p := profileWord(days)
 	var score int64
 	for _, d := range days {
-		if !d.InPeriod {
-			continue
+		if d.InPeriod {
+			count, _ := p.adjust(d)
+			score += count
 		}
-		count := d.Uses
-		if d.Messages > 0 {
-			count = min(count, d.Messages)
-		}
-		uses := float64(d.Uses)
-		concentrated := uses >= 0.20*total || (largestThree >= 0.60*total && uses >= 0.05*total)
-		// Missing historic message totals are not zero-activity days. Only
-		// correct extreme bursts in that case.
-		highRate := d.Messages > 0 && uses >= 0.20*float64(d.Messages)
-		if d.Messages == 0 {
-			highRate = d.Uses >= 1000
-		}
-		if d.Uses >= 50 && concentrated && highRate && uses > limit {
-			count = min(count, int64(limit))
-		}
-		score += count
 	}
 	return score
 }

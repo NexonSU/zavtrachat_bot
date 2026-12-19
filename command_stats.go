@@ -52,11 +52,14 @@ func StatsTop(bot *gotgbot.Bot, context *ext.Context) error {
 	// args[2] the optional period.
 	args := context.Args()
 	if len(args) < 2 || args[1] == "" {
-		return Reply("Топы: <code>/stats likes</code>, <code>/stats mutes</code>, <code>/stats mutetime</code>, <code>/stats messages</code>, <code>/stats words</code>, <code>/stats saves</code>, <code>/stats stickers</code>, <code>/stats stickerpacks</code>\nПериод: <code>day</code> (сутки) или <code>week</code> (неделя), без периода — за всё время.", *context)
+		return Reply("Топы: <code>/stats likes</code>, <code>/stats mutes</code>, <code>/stats mutetime</code>, <code>/stats messages</code>, <code>/stats words</code>, <code>/stats saves</code>, <code>/stats stickers</code>, <code>/stats stickerpacks</code>\nПериод: <code>day</code> (сутки) или <code>week</code> (неделя), без периода — за всё время.\nОтчёт по слову: <code>/stats word игра</code>.", *context)
+	}
+	if strings.EqualFold(args[1], "word") {
+		return statsWordReport(bot, context, args[2:])
 	}
 	kind, ok := statsTopKinds[strings.ToLower(args[1])]
 	if !ok {
-		return Reply(fmt.Sprintf("Непонятный топ: <code>%v</code>.\nДоступные топы: likes, reactions, mutes, blessings, mutetime, blesstime, messages, words, saves, stickers, stickerpacks.", args[1]), *context)
+		return Reply(fmt.Sprintf("Непонятный топ: <code>%v</code>.\nДоступные топы: likes, reactions, mutes, blessings, mutetime, blesstime, messages, words, saves, stickers, stickerpacks. Отчёт по слову: <code>/stats word игра</code>.", args[1]), *context)
 	}
 	where := "stat_type = ?"
 	whereArgs := []any{kind.statType}

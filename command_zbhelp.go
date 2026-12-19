@@ -27,6 +27,7 @@ const zbHelpText = `
 /pidoreg — записаться в «Пидор Дня».
 /pidor — розыгрыш дня; /pidorules — правила.
 /pidorme — своя статистика; /pidorstats — за год; /pidorall — за всё время.
+/stats word слово — частота, пики и сглаживание за всё время в основном чате. Пример: <code>/stats word игра</code>.
 /stats вид [day|week] — топ: messages, words, stickers, stickerpacks, likes (reactions), mutes (blessings), mutetime (blesstime), saves. Без периода — за всё время. Пример: <code>/stats messages week</code>.
 /mywarns — свои предупреждения.
 /bet ДД.ММ.ГГГГ текст — сохранить ставку на будущую дату; бот запомнит дату создания и публично напомнит в день ставки в 12:00 МСК.
