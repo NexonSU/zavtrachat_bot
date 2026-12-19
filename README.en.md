@@ -152,6 +152,12 @@ users in `ZAVTRA_ADMINS` and the sysadmin.
 | `/save`, `/savetopm`, `/giveme`, `/topm` | copy a post to PM. The bot copies cached album items if they include the selected message. Otherwise it copies only that message. The cache lasts 24 hours and the bot must be unblocked | — |
 
 `/sweet` sends a card in reply to the original message in a group or in PM.
+Each card independently picks one of 200 affectionate nicknames, 30 backgrounds
+and 8 typefaces: Go Bold, PT Serif Bold, Pangolin, Russo One, Neucha, Marmelad,
+Lobster and Pacifico. This gives 48,000 combinations before sparkles; repeats
+are possible. The original illustrations are joined by 20 pastel patterns with
+flowers, cherries, ribbons, butterflies, cups, leaves, musical notes, candies
+and rainbows. Fonts are embedded and generation runs locally.
 Participants share a limit of five cards per hour. Main-chat administrators,
 users in `ZAVTRA_ADMINS` and the sysadmin can send cards without a limit.
 

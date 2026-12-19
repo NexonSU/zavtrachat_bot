@@ -32,3 +32,14 @@ are bundled with their SIL Open Font License 1.1 notices in `quote-fonts/`.
 - [PT Serif Bold](https://github.com/google/fonts/tree/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/ptserif) · [ptserif-OFL.txt](quote-fonts/ptserif-OFL.txt)
 - [Pangolin](https://github.com/google/fonts/tree/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/pangolin) · [pangolin-OFL.txt](quote-fonts/pangolin-OFL.txt)
 - [Russo One](https://github.com/google/fonts/tree/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/russoone) · [russoone-OFL.txt](quote-fonts/russoone-OFL.txt)
+
+## /sweet card fonts and patterns
+
+Additional embedded fonts include their SIL Open Font License 1.1 notices.
+Go Bold, PT Serif Bold, Pangolin and Russo One are shared with /quote.
+The 20 new pastel patterns are original vector drawings in `sweet_patterns.go`.
+
+- [Neucha](https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/neucha) · [neucha-OFL.txt](sweet-fonts/neucha-OFL.txt)
+- [Marmelad](https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/marmelad) · [marmelad-OFL.txt](sweet-fonts/marmelad-OFL.txt)
+- [Lobster](https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/lobster) · [lobster-OFL.txt](sweet-fonts/lobster-OFL.txt)
+- [Pacifico](https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/pacifico) · [pacifico-OFL.txt](sweet-fonts/pacifico-OFL.txt)

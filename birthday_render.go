@@ -54,6 +54,16 @@ func renderPortraitCard(name, suffix, caption string, avatar, bg image.Image, av
 	if err != nil {
 		return nil, err
 	}
+	return renderPortraitCardWithFace(name, suffix, caption, avatar, bg, avatarY, plateY, sparkles,
+		func(size float64) (font.Face, error) { return fs.newFace(size, true) })
+}
+
+// A fresh face belongs to this render; the birthday wrapper keeps its original typeface.
+func renderPortraitCardWithFace(name, suffix, caption string, avatar, bg image.Image, avatarY, plateY float64, sparkles func(*gg.Context), captionFace func(float64) (font.Face, error)) ([]byte, error) {
+	fs, err := loadQuoteFonts()
+	if err != nil {
+		return nil, err
+	}
 	dc := gg.NewContext(1200, 1200)
 	bounds := bg.Bounds()
 	dc.Push()
@@ -90,7 +100,7 @@ func renderPortraitCard(name, suffix, caption string, avatar, bg image.Image, av
 	}
 	dc.Pop()
 	dc.ResetClip()
-	// A neutral plate keeps the caption legible on all ten colorways.
+	// A neutral plate keeps the caption legible on every background.
 	dc.SetRGBA(1, 1, 1, .67)
 	dc.DrawRoundedRectangle(100, plateY, 1000, 260, 35)
 	dc.Fill()
@@ -104,7 +114,7 @@ func renderPortraitCard(name, suffix, caption string, avatar, bg image.Image, av
 	// Keep the name on its own line and center the visible glyph bounds,
 	// rather than the font's baseline/nominal metrics (which skewed the old plate).
 	for size := 80.; size >= 18; size -= 2 {
-		face, err := fs.newFace(size, true)
+		face, err := captionFace(size)
 		if err != nil {
 			return nil, err
 		}
