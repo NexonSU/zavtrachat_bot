@@ -195,7 +195,7 @@ rather than unrelated source text. The requester-only rejection is exactly:
 |---|---|
 | `/get`, `/getall`, `/set`, `/del`, `/setgetowner` | "gets" — saved bot answers (text/media), inline selection via `@botname` |
 | `/sed`, `/khaleesi`, `/say` | pattern-based text replacement, meme-khaleesi, making the bot say a text |
-| `/stats` | chat leaderboards: `likes`/`reactions` (likes per message), `mutes`/`blessings` (deaths), `mutetime`/`blesstime` (time muted), `messages`, `words`, `saves` (in-game saves); period `day`/`week`, no period means all time; only messages from the main chat are counted |
+| `/stats` | chat leaderboards: `likes`/`reactions` (likes per message), `mutes`/`blessings` (deaths), `mutetime`/`blesstime` (time muted), `messages`, `words`, `stickers`, `stickerpacks`, `saves` (in-game saves); period `day`/`week`, no period means all time; only messages from the main chat are counted |
 | `/advice`, `/anekdot`, `/releases` | an advice, a joke, a list of game releases |
 | `/cur` | currency rates (needs `ZAVTRA_CURRENCY_KEY`) |
 | `/google` | a search link for the given text |
@@ -209,6 +209,8 @@ pronouns, prepositions, particles, auxiliary verbs and some frequent adverbs.
 Short content words remain eligible. Filtering happens before selecting the
 ten leaders, including all-time history; collected counters and the dictionary
 are preserved. The list is defined in `stats_stopwords.go`.
+
+`/stats stickers` and `/stats stickerpacks` count uses since deployment. Sticker links open the latest message with that sticker in the main chat, even for shorter periods. Deleted links refresh on the next use. Pack links open the Telegram set. Packless stickers only count toward the individual sticker leaderboard.
 
 ### Bets
 
