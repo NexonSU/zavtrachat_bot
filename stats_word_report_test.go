@@ -53,7 +53,7 @@ func checkWordReport(t *testing.T, pg bool) {
 		t.Fatal("expected caller-only report")
 	}
 	text := calls[0].Params["text"].(string)
-	for _, want := range []string{"Употреблений: 58004", "После сглаживания: 14", "Дней с упоминаниями: 4", "Медиана за активный день: 1.5", "Максимум за день: 58000", "Дней с коррекцией: 1", time.Unix(today, 0).Format("02.01.2006"), "58000 → 10", "сообщений: 1200", "сглажен пик"} {
+	for _, want := range []string{"Словоформа: <code>ободранное</code>", "Основа: <code>ободра</code>", "7 дней: 58004", "Употреблений: 58004", "После сглаживания: 14", "Дней с упоминаниями: 4", "Медиана за активный день: 1.5", "Максимум за день: 58000", "Дней с коррекцией: 1", time.Unix(today, 0).Format("02.01.2006"), "58000 → 10", "сообщений: 1200", "сглажен пик"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q: %s", want, text)
 		}
@@ -114,8 +114,42 @@ func TestWordReportDistributedSpikes(t *testing.T) {
 	for range 131 {
 		days = append(days, wordDay{Uses: 1, Messages: 12000})
 	}
-	got := formatWordReport("пример", days)
+	got := formatWordReport("пример", wordReport{days: days}, time.Now())
 	if strings.Count(got, " → 9800") != 10 || !strings.Contains(got, "После сглаживания: 98131") || !strings.Contains(got, "малая доля в истории") || !strings.Contains(got, "(10): 99.9%") {
 		t.Fatal(got)
+	}
+}
+
+func TestWordHistoryCalendar(t *testing.T) {
+	loc := time.FixedZone("MSK", 3*3600)
+	now := time.Date(2026, 1, 5, 17, 11, 0, 0, loc)
+	today := time.Date(2026, 1, 5, 0, 0, 0, 0, loc)
+	report := wordReport{stored: "<test>", stem: "a&b"}
+	for _, v := range [][2]int{
+		{90, 512}, {89, 256}, {30, 128}, {29, 64}, {21, 32}, {20, 16}, {19, 8}, {7, 4}, {6, 2}, {0, 1},
+	} {
+		report.days = append(report.days, wordDay{DayTimestamp: today.AddDate(0, 0, -v[0]).Unix(), Uses: int64(v[1])})
+	}
+	var b strings.Builder
+	writeWordHistory(&b, report, now)
+	for _, want := range []string{"&lt;test&gt;", "a&amp;b", "Первое упоминание: 07.10.2025", "Последнее упоминание: 05.01.2026", "7 дней: 3", "30 дней: 127", "90 дней: 511", "2025 год: 1022", "2026 год: 1", "До этой даты: 992", "В этот день: 16", "Позже: 15"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("missing %q: %s", want, b.String())
+		}
+	}
+}
+
+func TestWordHistoryUnsortedDates(t *testing.T) {
+	loc := time.UTC
+	report := wordReport{}
+	for _, year := range []int{2025, 2023, 2026, 2025} {
+		report.days = append(report.days, wordDay{DayTimestamp: time.Date(year, 2, 1, 0, 0, 0, 0, loc).Unix(), Uses: 10})
+	}
+	var b strings.Builder
+	writeWordHistory(&b, report, time.Date(2026, 12, 19, 12, 0, 0, 0, loc))
+	for _, want := range []string{"Первое упоминание: 01.02.2023", "Последнее упоминание: 01.02.2026", "2024 год: 0", "2025 год: 20", "90 дней: 0"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("missing %q: %s", want, b.String())
+		}
 	}
 }
