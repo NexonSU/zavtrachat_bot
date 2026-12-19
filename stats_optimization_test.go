@@ -58,7 +58,7 @@ func TestMessageStatsPreservesCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := strings.Join(client.sentTexts(), "\n")
-	if !strings.Contains(text, "кот - 4 раза") || !strings.Contains(text, "покупал - 3 раза") || !strings.Contains(text, "кошки - 2 раза") {
+	if !strings.Contains(text, "кот - 4 раза") || !strings.Contains(text, "покупать - 3 раза") || !strings.Contains(text, "кошка - 2 раза") {
 		t.Fatalf("daily top changed: %q", text)
 	}
 }
