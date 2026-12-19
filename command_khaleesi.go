@@ -1,14 +1,19 @@
 package main
 
 import (
-	"html"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
 )
 
-// Khaleesi Replace text in target message
+// Keep usernames readable without pinging them, including on repeated input.
+func khaleesiPlainMentions(text string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(text, "@\u200b", "@"), "@", "@\u200b")
+}
+
+// Khaleesi replies to the original message and credits the requester.
 func Khaleesi(bot *gotgbot.Bot, context *ext.Context) error {
 	if context.Message.ReplyToMessage == nil {
 		return Reply("Пример использования:\n/khaleesi в ответ на сообщение.", *context)
@@ -16,268 +21,31 @@ func Khaleesi(bot *gotgbot.Bot, context *ext.Context) error {
 	if isCurrentBotMessage(bot, context.Message.ReplyToMessage) {
 		return sendSelfReplyNotice(bot, context)
 	}
-	dict := [][]string{
-		{"стра", "стля"},
-		{"нали", "наьи"},
-		{"жаба", "зябя"},
-		{"вряд", "вьяд"},
-		{"ошла", "осьля"},
-		{"ошиб", "ашип"},
-		{"себя", "сипя"},
-		{"стве", "тьве"},
-		{"бота", "ботя"},
-		{"заря", "заля"},
-		{"селы", "сёы"},
-		{"сёлы", "сёы"},
-		{"аешь", "аишь"},
-		{"если", "есьи"},
-		{"заря", "зяря"},
-		{"рует", "ует"},
-		{"ство", "сьво"},
-		{"тебя", "тибя"},
-		{"меня", "миня"},
-		{"были", "быйи"},
-		{"воря", "воля"},
-		{"сыла", "сыа"},
-		{"будь", "буть"},
-		{"есть", "есь"},
-		{"шлют", "слють"},
-		{"сшта", "сьтя"},
-		{"утст", "усьс"},
-		{"ведь", "веть"},
-		{"ного", "нёгьо"},
-		{"тает", "таит"},
-		{"шле", "сьле"},
-		{"сук", "сюк"},
-		{"арт", "айт"},
-		{"лас", "ляс"},
-		{"где", "гьде"},
-		{"чуж", "чуз"},
-		{"буд", "буть"},
-		{"дно", "дьнё"},
-		{"кла", "кля"},
-		{"унд", "унт"},
-		{"фла", "фля"},
-		{"вка", "фка"},
-		{"чну", "сьну"},
-		{"под", "пот"},
-		{"нет", "нит"},
-		{"тив", "тивь"},
-		{"удо", "удьо"},
-		{"уст", "усьть"},
-		{"чат", "чят"},
-		{"ну ", "ню "},
-		{"мне", "мьне"},
-		{"всё", "фсьо"},
-		{"всю", "фсю"},
-		{"там", "тям"},
-		{"тра", "тьа"},
-		{"жоп", "зёп"},
-		{"бря", "бья"},
-		{"нце", "ньте"},
-		{"бли", "бьи"},
-		{"очу", "отю"},
-		{"гла", "гля"},
-		{"ные", "ние"},
-		{"лич", "лись"},
-		{"кош", "кось"},
-		{"мар", "маь"},
-		{"час", "сяс"},
-		{"лам", "лям"},
-		{"поч", "пось"},
-		{"пря", "пья"},
-		{"алу", "ау"},
-		{"вно", "вьнё"},
-		{"цен", "тьсень"},
-		{"али", "аи"},
-		{"оше", "осё"},
-		{"ошё", "осё"},
-		{"ячи", "яти"},
-		{"так", "тяк"},
-		{"что", "сьто"},
-		{"таж", "тязь"},
-		{"печ", "песь"},
-		{"щас", "сяс"},
-		{"оло", "оо"},
-		{"ало", "яо"},
-		{"оли", "ои"},
-		{"ать", "ять"},
-		{"дра", "дья"},
-		{"вар", "вяй"},
-		{"еще", "есё"},
-		{"ещё", "есё"},
-		{"ишь", "ись"},
-		{"олл", "ой"},
-		{"зад", "зяд"},
-		{"тал", "тял"},
-		{"мог", "мёг"},
-		{"каз", "кяз"},
-		{"фак", "фякь"},
-		{"нра", "нья"},
-		{"пре", "пье"},
-		{"про", "пьё"},
-		{"луж", "люзь"},
-		{"пра", "пья"},
-		{"при", "пьи"},
-		{"пла", "пья"},
-		{"вле", "вье"},
-		{"инг", "инк"},
-		{"тра", "тря"},
-		{"дли", "дьи"},
-		{"ста", "стя"},
-		{"уны", "уни"},
-		{"ипа", "ипя"},
-		{"сто", "стё"},
-		{"учё", "утё"},
-		{"уче", "утё"},
-		{"хуй", "хюй"},
-		{"шло", "шьо"},
-		{"ска", "скя"},
-		{"это", "ето"},
-		{"для", "дльа"},
-		{"жду", "зду"},
-		{"все", "фсе"},
-		{"слу", "сьу"},
-		{"сле", "сье"},
-		{"сло", "сьо"},
-		{"сла", "сья"},
-		{"точ", "тось"},
-		{"шир", "щий"},
-		{"пло", "пьо"},
-		{"гря", "гья"},
-		{"бле", "бье"},
-		{"але", "айе"},
-		{"кно", "кнё"},
-		{"чно", "тьно"},
-		{"лов", "йов"},
-		{"кус", "кусь"},
-		{"тут", "туть"},
-		{"кой", "кёй"},
-		{"кто", "ктё"},
-		{"эрг", "эйг"},
-		{"тра", "тьа"},
-		{"ужа", "узя"},
-		{"наи", "няи"},
-		{"сам", "сям"},
-		{"нар", "няй"},
-		{"ыло", "ио"},
-		{"кли", "кьи"},
-		{"туп", "тупь"},
-		{"кон", "конь"},
-		{"лся", "лься"},
-		{"жал", "зяль"},
-		{"тяж", "тязь"},
-		{"жад", "зядь"},
-		{"ква", "квя"},
-		{"боч", "бось"},
-		{"сяц", "сять"},
-		{"год", "годь"},
-		{"лаг", "лягь"},
-		{"нял", "няль"},
-		{"его", "ево"},
-		{"как", "кяк"},
-		{"вам", "вамь"},
-		{"я ", "йа "},
-		{"чм", "тьм"},
-		{"тч", "тьсь"},
-		{"чт", "тьт"},
-		{"ча", "тьа"},
-		{"ду", "дю"},
-		{"ый", "ий"},
-		{"то", "тьо"},
-		{"ец", "есь"},
-		{"ру", "ьу"},
-		{"еш", "есь"},
-		{"ач", "ась"},
-		{"ур", "уй"},
-		{"чи", "ти"},
-		{"ца", "ця"},
-		{"жу", "зю"},
-		{"ел", "еь"},
-		{"иш", "ись"},
-		{"цу", "цю"},
-		{"за", "зя"},
-		{"чё", "тё"},
-		{"че", "тё"},
-		{"зу", "зю"},
-		{"ще", "се"},
-		{"ты", "ти"},
-		{"ро", "ьо"},
-		{"ри", "ьи"},
-		{"мж", "мзь"},
-		{"из", "изь"},
-		{"ож", "ёз"},
-		{"ор", "ой"},
-		{"ер", "ей"},
-		{"ль", "й"},
-		{"ил", "ий"},
-		{"ая", "яя"},
-		{"аю", "яю"},
-		{"ма", "мя"},
-		{"рь", "й"},
-		{"ар", "ай"},
-		{"же", "зе"},
-		{"ол", "ой"},
-		{"со", "сё"},
-		{"га", "гя"},
-		{"во", "вё"},
-		{"да", "дя"},
-		{"на", "ня"},
-		{"мо", "мё"},
-		{"ры", "ьы"},
-		{"ше", "се"},
-		{"че", "те"},
-		{"жи", "зи"},
-		{"ло", "лё"},
-		{"ом", "ём"},
-		{"ре", "лё"},
-		{"ра", "ля"},
-		{"уг", "ук"},
-		{"ис", "ись"},
-		{"бы", "би"},
-		{"чо", "тё"},
-		{"жд", "зьд"},
-		{"зд", "сьд"},
-		{"вы", "ви"},
-		{"уш", "усь"},
-		{"в ", "вь "},
-		{"ъ", "ь"},
+	source := context.Message.ReplyToMessage
+	text := source.Text
+	if text == "" {
+		text = source.Caption
 	}
-
-	textInput := context.Message.ReplyToMessage.Text
-
-	if context.Message.ReplyToMessage.Text == "" {
-		textInput = context.Message.ReplyToMessage.Caption
-	}
-
-	if textInput == "" {
+	if text == "" {
 		return Reply("Текст не найден в указанном сообщении.", *context)
 	}
 
-	textOutput := textInput
-
-	for i := range dict {
-		if strings.Contains(textInput, dict[i][0]) {
-			textOutput = strings.ReplaceAll(textOutput, dict[i][0], dict[i][1])
-		}
-		if strings.Contains(textInput, strings.ToUpper(dict[i][0])) {
-			textOutput = strings.ReplaceAll(textOutput, strings.ToUpper(dict[i][0]), strings.ToUpper(dict[i][1]))
-		}
-	}
 	requester := UserFullName(context.EffectiveUser)
 	if context.EffectiveUser.Username != "" {
 		requester = "@" + context.EffectiveUser.Username
 	}
-	textOutput = html.EscapeString(textOutput) + "\n\n<i>По просьбе " + html.EscapeString(requester) + "</i>"
-	// Break automatic mentions without changing their appearance. Normalize first
-	// so translating the bot's own response does not accumulate invisible characters.
-	textOutput = strings.ReplaceAll(textOutput, "@\u200b", "@")
-	textOutput = strings.ReplaceAll(textOutput, "@", "@\u200b")
-
-	_, err := Bot.SendMessage(context.EffectiveChat.Id, textOutput, &gotgbot.SendMessageOpts{
-		ParseMode: gotgbot.ParseModeHTML,
+	// Keep the user's text literal. Telegram entity offsets count UTF-16
+	// units in the final text, including the invisible mention separators.
+	body := khaleesiPlainMentions(khaleesiText(text)) + "\n\n"
+	credit := khaleesiPlainMentions("По просьбе " + requester)
+	_, err := bot.SendMessage(context.EffectiveChat.Id, body+credit, &gotgbot.SendMessageOpts{
+		Entities: []gotgbot.MessageEntity{{
+			Type:   "italic",
+			Offset: int64(len(utf16.Encode([]rune(body)))),
+			Length: int64(len(utf16.Encode([]rune(credit)))),
+		}},
 		ReplyParameters: &gotgbot.ReplyParameters{
-			MessageId:                context.Message.ReplyToMessage.MessageId,
+			MessageId:                source.MessageId,
 			AllowSendingWithoutReply: true,
 		},
 	})

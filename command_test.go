@@ -1,10 +1,12 @@
 package main
 
 import (
+	"errors"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"golang.org/x/text/language"
@@ -297,7 +299,7 @@ func TestKhaleesi(t *testing.T) {
 		t.Fatalf("Khaleesi: %v", err)
 	}
 	texts = client.sentTexts()
-	want := "нит\n\n<i>По просьбе @\u200btestpupkin</i>"
+	want := "нит\n\nПо просьбе @\u200btestpupkin"
 	if len(texts) != 1 || texts[0] != want {
 		t.Errorf("Khaleesi sent %q, want [%q]", texts, want)
 	}
@@ -305,7 +307,7 @@ func TestKhaleesi(t *testing.T) {
 		t.Errorf("Khaleesi: deleteMessage calls = %d, want 1", len(client.callsFor("deleteMessage")))
 	}
 
-	// Users without a username are credited by an escaped, plain display name.
+	// Users without a username are credited by a literal display name.
 	client.Calls = nil
 	requester := testUser(43)
 	requester.Username = ""
@@ -316,7 +318,7 @@ func TestKhaleesi(t *testing.T) {
 		t.Fatalf("Khaleesi (no username): %v", err)
 	}
 	texts = client.sentTexts()
-	want = "&lt;b&gt;нит&lt;/b&gt;\n\n<i>По просьбе &lt;Имя&gt;</i>"
+	want = "<b>нит</b>\n\nПо просьбе <Имя>"
 	if len(texts) != 1 || texts[0] != want {
 		t.Errorf("Khaleesi (no username) sent %q, want [%q]", texts, want)
 	}
@@ -329,13 +331,17 @@ func TestKhaleesi(t *testing.T) {
 		t.Fatalf("Khaleesi (mentions): %v", err)
 	}
 	texts = client.sentTexts()
-	want = "@\u200btarget @\u200bother_user @\u200btestpupkin нит &lt;tag&gt;\n\n<i>По просьбе @\u200btestpupkin</i>"
+	want = "@\u200btarget @\u200bother_user @\u200btestpupkin нит <tag>\n\nПо просьбе @\u200btestpupkin"
 	if len(texts) != 1 || texts[0] != want {
 		t.Errorf("Khaleesi (mentions) sent %q, want [%q]", texts, want)
 	}
 	calls := client.callsFor("sendMessage")
-	if len(calls) != 1 || calls[0].Params["parse_mode"] != gotgbot.ParseModeHTML || calls[0].Params["entities"] != nil {
-		t.Errorf("Khaleesi (mentions): expected HTML formatting without explicit mention entities: %+v", calls)
+	if len(calls) != 1 || calls[0].Params["parse_mode"] == gotgbot.ParseModeHTML {
+		t.Fatalf("expected a plain-text message: %+v", calls)
+	}
+	entities, _ := calls[0].Params["entities"].([]gotgbot.MessageEntity)
+	if len(entities) != 1 || entities[0].Type != "italic" {
+		t.Errorf("only the credit should be formatted: %+v", entities)
 	}
 }
 
@@ -736,5 +742,65 @@ func TestStatsTopEscapesStoredText(t *testing.T) {
 	var raw Stats
 	if err := DB.Where("stat_type = 4 AND context_id = 1 AND day_timestamp = 1").First(&raw).Error; err != nil || raw.Count != 3 {
 		t.Fatalf("raw count changed: %+v, %v", raw, err)
+	}
+}
+
+func TestKhaleesiDelivery(t *testing.T) {
+	for _, tc := range []struct{ name, text, caption, want string }{
+		{"text before caption", "🐉 кот <b> & >", "ты", "🐉 коть <b> & >"},
+		{"caption only", "", "🦊 Привет, iPhone!", "🦊 Пьивет, iPhone!"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bot, client := setupTestEnv(t)
+			msg := testMessage(tc.text, &targetUser)
+			msg.MessageId = 987
+			msg.Caption = tc.caption
+			user := testUser(42)
+			user.Username = ""
+			user.FirstName = "Я & 🐈"
+			user.LastName = ""
+			ctx := testReplyContext(bot, "/khaleesi", user, msg)
+			if err := Khaleesi(bot, ctx); err != nil {
+				t.Fatal(err)
+			}
+			if len(client.Calls) != 2 || client.Calls[0].Method != "sendMessage" || client.Calls[1].Method != "deleteMessage" || client.Calls[1].Params["message_id"] != ctx.Message.MessageId {
+				t.Fatalf("delivery order: %+v", client.Calls)
+			}
+			p := client.Calls[0].Params
+			reply, _ := p["reply_parameters"].(*gotgbot.ReplyParameters)
+			if reply == nil || reply.MessageId != msg.MessageId {
+				t.Fatalf("wrong reply: %+v", reply)
+			}
+			body, credit := tc.want+"\n\n", "По просьбе Я & 🐈"
+			if p["text"] != body+credit || (p["parse_mode"] != nil && p["parse_mode"] != "") {
+				t.Fatalf("not literal text: %+v", p)
+			}
+			entities, _ := p["entities"].([]gotgbot.MessageEntity)
+			if len(entities) != 1 || entities[0].Type != "italic" || entities[0].Offset != int64(len(utf16.Encode([]rune(body)))) || entities[0].Length != int64(len(utf16.Encode([]rune(credit)))) {
+				t.Fatalf("bad attribution: %+v", entities)
+			}
+		})
+	}
+}
+
+func TestKhaleesiNoTextOrSendFailure(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	msg := testMessage("", &targetUser)
+	ctx := testReplyContext(bot, "/khaleesi", testUser(42), msg)
+	if err := Khaleesi(bot, ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := client.sentTexts(); len(got) != 1 || !strings.Contains(got[0], "Текст не найден") || len(client.Calls) != 1 {
+		t.Fatalf("missing hint: %+v", client.Calls)
+	}
+	client.clearCalls()
+	msg.Text = "кот"
+	failure := errors.New("send failed")
+	client.setError("sendMessage", failure)
+	if err := Khaleesi(bot, ctx); !errors.Is(err, failure) {
+		t.Fatalf("send error: %v", err)
+	}
+	if len(client.Calls) != 1 || client.Calls[0].Method != "sendMessage" {
+		t.Fatalf("unexpected cleanup: %+v", client.Calls)
 	}
 }
