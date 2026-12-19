@@ -8,7 +8,6 @@ import (
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
 	"github.com/PaulSonOfLars/gotgbot/v2/ext"
-	"gorm.io/gorm"
 )
 
 // statsTopKinds maps the /stats argument to the stat type it ranks and the
@@ -35,6 +34,12 @@ var statsTopKinds = map[string]struct {
 // chats use the numeric "c/" form with the -100 prefix stripped.
 func chatMessageLink(chatID int64, messageID int64) string {
 	return fmt.Sprintf("https://t.me/c/%v/%v", strings.TrimPrefix(strconv.FormatInt(chatID, 10), "-100"), messageID)
+}
+
+type statsTopRow struct {
+	ContextID int64
+	Total     int64
+	Word      string
 }
 
 // StatsTop answers /stats <top> [day|week] with a top-10 from the stats
@@ -75,39 +80,21 @@ func StatsTop(bot *gotgbot.Bot, context *ext.Context) error {
 		return replyStickerStats(bot, context, strings.EqualFold(args[1], "stickerpacks"), kind.title, period, where, whereArgs)
 	}
 
-	type topRow struct {
-		ContextID int64
-		Total     int64
-		Word      string
-	}
-	var rows []topRow
-	var query *gorm.DB
+	var rows []statsTopRow
 	if kind.statType == 4 {
-		// Words are keyed by the StatsWords id, so the top joins the
-		// dictionary to show the word itself.
-		query = DB.Table("stats").
-			Select("stats.context_id", "SUM(stats.count) AS total", "stats_words.word").
-			Joins("JOIN stats_words ON stats_words.id = stats.context_id").
-			Where(where, whereArgs...).
-			// Exclude stop words before ranking/limiting so lower-ranked
-			// meaningful words can fill all ten places, including old data.
-			Where("LOWER(stats_words.word) NOT IN ?", statsWordsStopList).
-			Group("stats.context_id, stats_words.word")
-		// Old counters include punctuation, numbers and links. Filter before LIMIT.
-		query = query.Where("stats_words.word NOT LIKE ? AND stats_words.word NOT LIKE ? AND stats_words.word NOT LIKE ?", "%/%", "%@%", "%.%")
-		if DB.Dialector.Name() == "postgres" {
-			query = query.Where("stats_words.word ~ ?", "[[:alpha:]А-Яа-яЁё]")
-		} else {
-			query = query.Where("stats_words.word GLOB ?", "*[A-Za-zА-Яа-яЁё]*")
+		var err error
+		rows, err = rankedWords(&DB, where, whereArgs)
+		if err != nil {
+			return err
 		}
 	} else {
-		query = DB.Model(&Stats{}).
+		err := DB.Model(&Stats{}).
 			Select("context_id", "SUM(count) AS total").
 			Where(where, whereArgs...).
-			Group("context_id")
-	}
-	if err := query.Order("total DESC").Limit(10).Scan(&rows).Error; err != nil {
-		return err
+			Group("context_id").Order("total DESC").Limit(10).Scan(&rows).Error
+		if err != nil {
+			return err
+		}
 	}
 
 	// Resolve all ranked users in one query; words and message links need no users.
@@ -156,6 +143,9 @@ func StatsTop(bot *gotgbot.Bot, context *ext.Context) error {
 			value = fmt.Sprintf("%d %v", row.Total, ruPlural(row.Total, "раз", "раза", "раз"))
 		}
 		fmt.Fprintf(&text, "%v. %v - %v\n", i+1, name, value)
+	}
+	if kind.statType == 4 && len(rows) > 0 {
+		text.WriteString("\nВ рейтинге учитывается сглаживание суточных всплесков.")
 	}
 	return Reply(text.String(), *context)
 }

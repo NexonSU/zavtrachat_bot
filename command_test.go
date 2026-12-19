@@ -720,7 +720,7 @@ func TestStatsTopEscapesStoredText(t *testing.T) {
 
 	for _, tc := range []struct{ cmd, want, raw string }{
 		{"/stats messages", "1. &lt;b&gt;Bob &amp; co - 2 сообщения", "<b>Bob"},
-		{"/stats words", "1. &lt;example&gt; - 3 раза", "<example>"},
+		{"/stats words", "1. &lt;example&gt; - 2 раза", "<example>"},
 		{"/stats likes", "1. <a href=\"", "&lt;a"},
 	} {
 		client.clearCalls()
@@ -731,5 +731,10 @@ func TestStatsTopEscapesStoredText(t *testing.T) {
 		if len(texts) != 1 || !strings.Contains(texts[0], tc.want) || strings.Contains(texts[0], tc.raw) {
 			t.Errorf("StatsTop (%v) sent %q, want %q and no %q", tc.cmd, texts, tc.want, tc.raw)
 		}
+	}
+	// Only two messages exist that day, but all three occurrences must remain stored.
+	var raw Stats
+	if err := DB.Where("stat_type = 4 AND context_id = 1 AND day_timestamp = 1").First(&raw).Error; err != nil || raw.Count != 3 {
+		t.Fatalf("raw count changed: %+v, %v", raw, err)
 	}
 }
