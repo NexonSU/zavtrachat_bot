@@ -83,6 +83,9 @@ func StatsTop(bot *gotgbot.Bot, context *ext.Context) error {
 			Select("stats.context_id", "SUM(stats.count) AS total", "stats_words.word").
 			Joins("JOIN stats_words ON stats_words.id = stats.context_id").
 			Where(where, whereArgs...).
+			// Exclude stop words before ranking/limiting so lower-ranked
+			// meaningful words can fill all ten places, including old data.
+			Where("LOWER(stats_words.word) NOT IN ?", statsWordsStopList).
 			Group("stats.context_id, stats_words.word")
 	} else {
 		query = DB.Model(&Stats{}).
@@ -112,6 +115,9 @@ func StatsTop(bot *gotgbot.Bot, context *ext.Context) error {
 
 	var text strings.Builder
 	fmt.Fprintf(&text, "Топ-10 %v %v:\n\n", kind.title, period)
+	if kind.statType == 4 && len(rows) == 0 {
+		text.WriteString("Пока нет слов для топа.\n")
+	}
 	for i, row := range rows {
 		name := strconv.FormatInt(row.ContextID, 10)
 		if fullName, ok := names[row.ContextID]; ok {
