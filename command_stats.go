@@ -18,15 +18,17 @@ var statsTopKinds = map[string]struct {
 	statType int64
 	title    string
 }{
-	"saves":     {salvationStatType, "по спасениям"},
-	"likes":     {6, "по лайкам"},
-	"reactions": {6, "по лайкам"},
-	"mutes":     {8, "по смертям"},
-	"blessings": {8, "по блесингам"},
-	"mutetime":  {7, "по времени в муте"},
-	"blesstime": {7, "по времени в блесинге"},
-	"messages":  {3, "по числу сообщений"},
-	"words":     {4, "по словам"},
+	"saves":        {salvationStatType, "по спасениям"},
+	"likes":        {6, "по лайкам"},
+	"reactions":    {6, "по лайкам"},
+	"mutes":        {8, "по смертям"},
+	"blessings":    {8, "по блесингам"},
+	"mutetime":     {7, "по времени в муте"},
+	"blesstime":    {7, "по времени в блесинге"},
+	"messages":     {3, "по числу сообщений"},
+	"words":        {4, "по словам"},
+	"stickers":     {stickerStatType, "стикеров"},
+	"stickerpacks": {stickerStatType, "наборов стикеров"},
 }
 
 // chatMessageLink builds a t.me link to a message of the chat: private
@@ -45,11 +47,11 @@ func StatsTop(bot *gotgbot.Bot, context *ext.Context) error {
 	// args[2] the optional period.
 	args := context.Args()
 	if len(args) < 2 || args[1] == "" {
-		return Reply("Топы: <code>/stats likes</code>, <code>/stats mutes</code>, <code>/stats mutetime</code>, <code>/stats messages</code>, <code>/stats words</code>, <code>/stats saves</code>\nПериод: <code>day</code> (сутки) или <code>week</code> (неделя), без периода — за всё время.", *context)
+		return Reply("Топы: <code>/stats likes</code>, <code>/stats mutes</code>, <code>/stats mutetime</code>, <code>/stats messages</code>, <code>/stats words</code>, <code>/stats saves</code>, <code>/stats stickers</code>, <code>/stats stickerpacks</code>\nПериод: <code>day</code> (сутки) или <code>week</code> (неделя), без периода — за всё время.", *context)
 	}
 	kind, ok := statsTopKinds[strings.ToLower(args[1])]
 	if !ok {
-		return Reply(fmt.Sprintf("Непонятный топ: <code>%v</code>.\nДоступные топы: likes, reactions, mutes, blessings, mutetime, blesstime, messages, words, saves.", args[1]), *context)
+		return Reply(fmt.Sprintf("Непонятный топ: <code>%v</code>.\nДоступные топы: likes, reactions, mutes, blessings, mutetime, blesstime, messages, words, saves, stickers, stickerpacks.", args[1]), *context)
 	}
 	where := "stat_type = ?"
 	whereArgs := []any{kind.statType}
@@ -67,6 +69,10 @@ func StatsTop(bot *gotgbot.Bot, context *ext.Context) error {
 		default:
 			return Reply(fmt.Sprintf("Непонятный период: <code>%v</code>.\nПериод: <code>day</code> (сутки) или <code>week</code> (неделя).", args[2]), *context)
 		}
+	}
+
+	if kind.statType == stickerStatType {
+		return replyStickerStats(bot, context, strings.EqualFold(args[1], "stickerpacks"), kind.title, period, where, whereArgs)
 	}
 
 	type topRow struct {

@@ -149,6 +149,9 @@ func OnText(bot *gotgbot.Bot, context *ext.Context) error {
 		}
 		rows = append(rows, words...)
 	}
+	if s := context.Message.Sticker; s != nil && s.FileUniqueId != "" && s.Type != "custom_emoji" {
+		return recordStatsSticker(&DB, context.Message, startOfDay, rows)
+	}
 	return statsAddBatchDB(&DB, rows)
 }
 
