@@ -202,7 +202,7 @@ rather than unrelated source text. The requester-only rejection is exactly:
 | `/date`, `/ping`, `/getid`, `/testrandom`, `/tldr` | server date, pong, user ID, randomness check, note about the TLDR button |
 | `/restart` | `os.Exit(0)` — restarts the bot (needs `Restart=always` in systemd) |
 
-Main chat members can use `/stats word игра` for a caller-only report on a word stem. It shows lifetime raw and adjusted counts, the active-day median, the share of the ten busiest days and daily adjustments with reasons. The read-only lookup returns no sender or message details and never inserts unknown words.
+Main chat members can use `/stats word игра` for a caller-only report on a word stem. It shows lifetime raw and adjusted counts, the active-day median, the share of the ten busiest days and daily adjustments with reasons. The report includes the stored spelling and stem, first and last dates, raw annual totals and rolling 7, 30 and 90 calendar day totals including today. December 16, 2025 is shown separately as the PostgreSQL commit date. The actual migration time is unknown. The read-only lookup returns no sender or message details and never inserts unknown words.
 
 `/stats words` displays adjusted counts for every period. Raw counters stay intact. Each day contributes at most its known message count. Further clipping requires at least 50 uses and 20 uses per 100 messages (1000 uses if message counts are missing). The day must account for at least 20% of lifetime uses, or at least 5% if the top three days account for 60% or more. The ceiling is the rounded-up maximum of 10, four times the median and median + 3.5 MAD / 0.6745 across all active days. With at most three active days the ceiling is 10. This heuristic cannot identify individual senders.
 
