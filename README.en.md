@@ -202,6 +202,12 @@ rather than unrelated source text. The requester-only rejection is exactly:
 | `/date`, `/ping`, `/getid`, `/testrandom`, `/tldr` | server date, pong, user ID, randomness check, note about the TLDR button |
 | `/restart` | `os.Exit(0)` — restarts the bot (needs `Restart=always` in systemd) |
 
+`/stats words [day|week]` omits Russian and English stop words: conjunctions,
+pronouns, prepositions, particles, auxiliary verbs and some frequent adverbs.
+Short content words remain eligible. Filtering happens before selecting the
+ten leaders, including all-time history; collected counters and the dictionary
+are preserved. The list is defined in `stats_stopwords.go`.
+
 ### Bets
 
 `/bet DD.MM.YYYY text` saves a prediction for tomorrow or a later date in Moscow
