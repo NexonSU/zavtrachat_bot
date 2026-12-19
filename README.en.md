@@ -6,7 +6,7 @@ A Go Telegram bot for one specific chat. It works through the Bot API (long poll
 self-hosted Bot API server supported) and additionally uses an MTProto client for a few commands.
 State is kept in PostgreSQL.
 
-- 116 commands registered in `main.go`, including aliases
+- 117 commands registered in `main.go`, including aliases
 - 137 Go source files and 376 test functions across 71 test files
 - GitHub Actions runs the tests and deploys the bot on a self-hosted runner
 - License — MIT
@@ -195,6 +195,7 @@ rather than unrelated source text. The requester-only rejection is exactly:
 |---|---|
 | `/get`, `/getall`, `/set`, `/del`, `/setgetowner` | "gets" — saved bot answers (text/media), inline selection via `@botname` |
 | `/sed`, `/khaleesi`, `/say` | pattern-based text replacement, meme-khaleesi, making the bot say a text |
+| `/popularwords` | Top ten words by recency-weighted lifetime usage. After daily spike adjustment, each occurrence loses half its weight every 180 days. The displayed count is raw usage over the last 90 calendar days including today. Only the requesting main chat member sees the reply. |
 | `/stats` | chat leaderboards: `likes`/`reactions` (likes per message), `mutes`/`blessings` (deaths), `mutetime`/`blesstime` (time muted), `messages`, `words`, `stickers`, `stickerpacks`, `saves` (in-game saves); period `day`/`week`, no period means all time; only messages from the main chat are counted |
 | `/advice`, `/anekdot`, `/releases` | an advice, a joke, a list of game releases |
 | `/cur` | currency rates (needs `ZAVTRA_CURRENCY_KEY`) |

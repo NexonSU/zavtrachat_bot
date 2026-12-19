@@ -99,12 +99,22 @@ func scoreWord(days []wordDay) int64 {
 	return score
 }
 
+func rankedWords(db *gorm.DB, where string, args []any) ([]statsTopRow, error) {
+	return rankWordsBy(db, where, args, func(days []wordDay) (float64, int64) {
+		n := scoreWord(days)
+		return float64(n), n
+	})
+}
+
+// A score controls order independently of the count displayed to the user.
+type wordScorer func([]wordDay) (score float64, displayed int64)
+
 // An adjusted score cannot exceed the raw total. Start with a small
 // candidate set and expand if an unseen word could still enter the top.
 // Ties have the same ID ordering in SQL and Go.
-func rankedWords(db *gorm.DB, where string, args []any) ([]statsTopRow, error) {
+func rankWordsBy(db *gorm.DB, where string, args []any, score wordScorer) ([]statsTopRow, error) {
 	for size := 32; ; size *= 2 {
-		rows, err := wordCandidates(db, where, args, size)
+		rows, err := wordCandidates(db, where, args, size, score)
 		if err != nil {
 			return nil, err
 		}
@@ -113,12 +123,12 @@ func rankedWords(db *gorm.DB, where string, args []any) ([]statsTopRow, error) {
 			boundary = rows[size-1]
 		}
 		slices.SortFunc(rows, func(a, b wordCandidate) int {
-			if a.Total != b.Total {
-				return cmp.Compare(b.Total, a.Total)
+			if a.score != b.score {
+				return cmp.Compare(b.score, a.score)
 			}
 			return cmp.Compare(a.ContextID, b.ContextID)
 		})
-		if len(rows) < size || rows[9].Total > boundary.raw || (rows[9].Total == boundary.raw && rows[9].ContextID <= boundary.ContextID) {
+		if len(rows) < size || rows[9].score > float64(boundary.raw) || (rows[9].score == float64(boundary.raw) && rows[9].ContextID <= boundary.ContextID) {
 			top := make([]statsTopRow, min(10, len(rows)))
 			for i := range top {
 				top[i] = rows[i].statsTopRow
@@ -130,10 +140,11 @@ func rankedWords(db *gorm.DB, where string, args []any) ([]statsTopRow, error) {
 
 type wordCandidate struct {
 	statsTopRow
-	raw int64
+	raw   int64
+	score float64
 }
 
-func wordCandidates(db *gorm.DB, where string, args []any, size int) ([]wordCandidate, error) {
+func wordCandidates(db *gorm.DB, where string, args []any, size int, score wordScorer) ([]wordCandidate, error) {
 	candidates := db.Table("stats").
 		Select("stats.context_id, stats_words.word, SUM(stats.count) AS raw, MIN(day_timestamp) AS first_day, MAX(day_timestamp) AS last_day").
 		Joins("JOIN stats_words ON stats_words.id = stats.context_id").
@@ -148,7 +159,7 @@ func wordCandidates(db *gorm.DB, where string, args []any, size int) ([]wordCand
 	}
 	// Periods are contiguous. Include other days for calibration only.
 	records, err := db.Raw(`
- SELECT c.context_id, c.word, c.raw, s.count, COALESCE(m.messages,0),
+ SELECT c.context_id, c.word, c.raw, s.day_timestamp, s.count, COALESCE(m.messages,0),
         s.day_timestamp BETWEEN c.first_day AND c.last_day
  FROM (?) AS c
  JOIN stats s ON s.stat_type=4 AND s.context_id=c.context_id
@@ -156,7 +167,7 @@ func wordCandidates(db *gorm.DB, where string, args []any, size int) ([]wordCand
    SELECT day_timestamp, SUM(count) AS messages FROM stats
    WHERE stat_type=3 GROUP BY day_timestamp
  ) m ON m.day_timestamp=s.day_timestamp
- ORDER BY c.raw DESC, c.context_id`, candidates).Rows()
+ ORDER BY c.raw DESC, c.context_id, s.day_timestamp`, candidates).Rows()
 	if err != nil {
 		return nil, err
 	}
@@ -165,14 +176,15 @@ func wordCandidates(db *gorm.DB, where string, args []any, size int) ([]wordCand
 	var days []wordDay
 	finish := func() {
 		if len(days) > 0 {
-			rows[len(rows)-1].Total = scoreWord(days)
+			r := &rows[len(rows)-1]
+			r.score, r.Total = score(days)
 			days = days[:0]
 		}
 	}
 	for records.Next() {
 		var r wordCandidate
 		var day wordDay
-		if err := records.Scan(&r.ContextID, &r.Word, &r.raw, &day.Uses, &day.Messages, &day.InPeriod); err != nil {
+		if err := records.Scan(&r.ContextID, &r.Word, &r.raw, &day.DayTimestamp, &day.Uses, &day.Messages, &day.InPeriod); err != nil {
 			return nil, err
 		}
 		if len(rows) == 0 || rows[len(rows)-1].ContextID != r.ContextID {
