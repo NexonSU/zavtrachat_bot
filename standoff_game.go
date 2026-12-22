@@ -193,11 +193,11 @@ func (v volley) awards(host int64) string {
 		}
 	}
 	if best > 0 {
-		add(fmt.Sprintf("🎯 Больше всего попаданий (%d)", best), func(p fighter) bool { return p.hits == best })
+		add(fmt.Sprintf("🎯 Меткий глаз (%d %s)", best, ruPlural(best, "попадание", "попадания", "попаданий")), func(p fighter) bool { return p.hits == best })
 	}
 
 	if worst > 1 {
-		add(fmt.Sprintf("🩸 Больше всего ранений (%d)", worst), func(p fighter) bool { return p.wounds == worst })
+		add(fmt.Sprintf("🧀 Дуршлаг (%d %s)", worst, ruPlural(worst, "рана", "раны", "ран")), func(p fighter) bool { return p.wounds == worst })
 	}
 	type pair struct{ a, b int }
 	pairs := make(map[pair]bool)
@@ -225,10 +225,10 @@ func (v volley) awards(host int64) string {
 		}
 		pairs[pair{s.from, s.victim}] = true
 	}
-	add("💥 Самострел", func(p fighter) bool { return p.self > 0 && !karma[p.id] })
-	add("🪃 Рикошет в себя", func(p fighter) bool { return karma[p.id] })
-	add("🧿 Под защитой", func(p fighter) bool { return lucky[p.id] >= 2 && p.wounds == 0 })
-	add("💥 Взаимные ранения", func(p fighter) bool { return duo[p.id] })
-	add("🎯 Попадание по инициатору", func(p fighter) bool { return traitor[p.id] })
+	add("🤡 Сам себе киллер", func(p fighter) bool { return p.self > 0 && !karma[p.id] })
+	add("🪃 Возврат отправителю", func(p fighter) bool { return karma[p.id] })
+	add("🧿 Заговорённый", func(p fighter) bool { return lucky[p.id] >= 2 && p.wounds == 0 })
+	add("🤝 Взаимность", func(p fighter) bool { return duo[p.id] })
+	add("💔 Огонь по организатору", func(p fighter) bool { return traitor[p.id] })
 	return strings.Join(lines[:min(5, len(lines))], "\n")
 }

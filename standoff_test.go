@@ -25,7 +25,7 @@ func TestStandoffRicochet(t *testing.T) {
 	}
 	for _, sc := range standoffScenes {
 		frames, log, personal := v.story(sc, r)
-		if !strings.Contains(strings.Join(frames, " "), "отскакивает") || !strings.Contains(personal[0], sc.scenery) || len(log) != 121 {
+		if !strings.Contains(strings.Join(frames, " "), "отскакивает") || !strings.Contains(personal[0], "рикошет") || len(log) != 121 {
 			t.Fatal(sc.place)
 		}
 		for _, s := range v.shots {
@@ -395,7 +395,7 @@ func TestStandoffOneShotPerPlayer(t *testing.T) {
 			}
 			allShots := log[len(log)-len(v.shots):]
 			for i, s := range v.shots {
-				if strings.Fields(allShots[i])[1] != players[s.from].name || !strings.Contains(personal[s.from], allShots[i]) {
+				if !strings.Contains(allShots[i], players[s.from].name) || !strings.Contains(personal[s.from], allShots[i]) {
 					t.Fatal(allShots[i])
 				}
 			}
@@ -448,5 +448,35 @@ func TestStandoffInvitationAndAccuracy(t *testing.T) {
 	t.Logf("%d games: %d wounds in %d shots, %d of %d unhurt", games, wounds, shots, safe, games*6)
 	if standoffAccuracy != 50 || wounds*100/shots < 45 || wounds*100/shots > 53 || safe > games*6/10 {
 		t.Fatal(wounds, shots, safe)
+	}
+}
+
+func TestStandoffComedyOnlyOnce(t *testing.T) {
+	r := rand.New(rand.NewPCG(92, 2))
+	for _, sc := range standoffScenes {
+		v := volley{players: make([]fighter, 6)}
+		for i := range v.players {
+			v.players[i].name = fmt.Sprintf("Игрок%d", i)
+		}
+		for range 6 {
+			for i := range v.players {
+				v.fire(i, (i+1)%6, true, false, nil, r)
+			}
+		}
+		frames, log, _ := v.story(sc, r)
+		if len(frames) != 6 || len(log) != 36 {
+			t.Fatal(sc.place)
+		}
+		for _, tmpl := range sc.hits {
+			parts := strings.Split(tmpl, "%s")
+			if len(parts) != 3 || strings.Count(strings.Join(log, "\n"), parts[2]) != 1 {
+				t.Errorf("scene missing or repeated: %s", tmpl)
+			}
+		}
+		for _, line := range log[6:] {
+			if !strings.Contains(line, " → ") || !strings.HasSuffix(line, " · попадание") {
+				t.Fatal(line)
+			}
+		}
 	}
 }
