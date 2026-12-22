@@ -101,6 +101,7 @@ func commandListConfig() []commandList {
 		{gotgbot.BotCommand{Command: "invert", Description: "инвертировать медиа", IsEphemeral: true}, Invert},
 		{gotgbot.BotCommand{Command: "reverse", Description: "инвертировать медиа", IsEphemeral: true}, Invert},
 		{gotgbot.BotCommand{Command: "loop", Description: "залупить гифку", IsEphemeral: true}, Loop},
+		{gotgbot.BotCommand{Command: "mexicanstandoff", Description: "мексиканская дуэль для всех желающих", IsEphemeral: true}, MexicanStandoff},
 		{gotgbot.BotCommand{Command: "duel", Description: "вызвать на дуэль кого-нибудь", IsEphemeral: true}, Request},
 		{gotgbot.BotCommand{Command: "duelstats", Description: "посмотреть свою статистику дуэли", IsEphemeral: true}, Duelstats},
 		{gotgbot.BotCommand{Command: "ping", Description: "понг", IsEphemeral: true}, Ping},
@@ -201,6 +202,7 @@ func registerBotHandlers(dispatcher *ext.Dispatcher) {
 	}
 	//non-command handles
 	dispatcher.AddHandler(handlers.NewChatMember(nil, measureHandler("event:mute_member", OnMuteChatMember)))
+	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix("ms:"), measureHandler("callback:standoff", StandoffCallback)))
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix(mutedPrefix), measureHandler("callback:muted", MutedCallback)))
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Equal("russianroulette_accept"), measureHandler("callback:roulette_accept", Accept)))
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Equal("russianroulette_deny"), measureHandler("callback:roulette_deny", Deny)))
