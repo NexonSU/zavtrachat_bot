@@ -176,7 +176,7 @@ func mutedOrigin(member mutedMember, event MuteEvent, botID int64) string {
 		return "Пристрелил: " + actor + "."
 	case "ricochet":
 		return "Рикошет; команду вызвал: " + actor + "."
-	case "shotgun", "megamlem":
+	case "shotgun", "megamlem", "mexicanstandoff":
 		return "Попал под /" + event.Source + "; команду вызвал: " + actor + "."
 	case "duel":
 		return "Погиб на дуэли с " + actor + "."

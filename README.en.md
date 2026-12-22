@@ -104,6 +104,7 @@ shown as unknown. Existing game counters and restriction rules are unchanged.
 | Command | What it does |
 |---|---|
 | `/duel`, `/russianroulette` | challenge somebody to a duel (Russian roulette), accept/deny buttons |
+| `/mexicanstandoff [title]` | opt-in group standoff with a live story, scorecards and game mutes |
 | `/duelstats` | your own duel statistics |
 | `/kill` and aliases `bite`, `kilobite`, `kilomlem`, `megabite`, `bless` | apply a game mute and show its duration in minutes |
 | `/revive`, `/resurrect`, `/redemption`, `/massrevive`, `/megarevive` | revive one user / all recent ones |
@@ -120,6 +121,23 @@ shown as unknown. Existing game counters and restriction rules are unchanged.
 | `/importphraseforms` | import blessing and salvation phrase forms by replying to a JSON file in PM |
 | `/pidor`, `/pidoreg`, `/pidorlist`, `/pidorme`, `/pidorstats`, `/pidorall`, `/pidorules`, `/pidordel`, `/pidorremovetoday` | the "Pidor of the Day!" game |
 | `/slap`, `/hug`, `/bonk`, `/marco`, `/shrug`, `/me` | stickers/meme actions and the IRC-style `/me` |
+
+**Mexican standoff.** Use `/mexicanstandoff Happy holidays` in the main group.
+The title is optional. The host joins automatically. Everyone can join or leave for
+one minute, with no player cap. At least two players are required. The next minute
+reveals the precomputed events in one of 12 settings.
+
+Each player starts with six shots at 20% base accuracy and a 5% chance of aiming one
+shot at themselves. Special events can change the odds. Hits on the Telegram chat
+owner and admins always bounce into scenery or onto a regular player, including the
+shooter. The game cancels if the admin list is unavailable. The base mute durations
+for 1 through 6+ wounds are 1, 3, 5, 10, 20 and 60 minutes. Existing restrictions are
+preserved.
+
+Results are appended to the story in one message. Above 3,000 UTF-16 units the public
+message switches to results. Buttons open recipient-only pages with the full log
+and personal scorecards. See `/duelstats` for separate lifetime totals. Finished games
+persist in `standoff_results` and `standoff_hits`. Restarts interrupt games in progress.
 
 `/megabite` and the other `/kill` variants display and count the full game duration
 in minutes. For rolls above 366 days, the bot also explains that Telegram applies
