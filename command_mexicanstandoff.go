@@ -20,13 +20,12 @@ var standoffLobby struct {
 }
 
 type standoffGame struct {
-	chat, msg         int64
-	host              gotgbot.User
-	title             string
-	entrance, closeup int
-	scene             standoffScene
-	until             time.Time
-	roster            []fighter
+	chat, msg int64
+	host      gotgbot.User
+	title     string
+	scene     standoffScene
+	until     time.Time
+	roster    []fighter
 }
 
 func (g *standoffGame) register(user gotgbot.User, join bool) string {
@@ -86,14 +85,6 @@ func (g *standoffGame) invitation(seconds int) string {
 	if seconds <= 15 {
 		intro = g.scene.tension
 	}
-	if len(g.roster) > 1 {
-		if seconds <= 30 && seconds > 15 {
-			intro = fmt.Sprintf(standoffEntrances[g.entrance], g.roster[len(g.roster)-1].name)
-		}
-		if seconds <= 5 {
-			intro = fmt.Sprintf(standoffCloseups[g.closeup], g.roster[0].name)
-		}
-	}
 	var names []string
 	for _, p := range g.roster[:min(len(g.roster), 24)] {
 		names = append(names, p.name)
@@ -101,7 +92,7 @@ func (g *standoffGame) invitation(seconds int) string {
 	if len(g.roster) > len(names) {
 		names = append(names, fmt.Sprintf("и ещё %d", len(g.roster)-len(names)))
 	}
-	return fmt.Sprintf("Началась мексиканская дуэль%s\n\n%s\n\n👥 Участники (%d)\n%s\n\n🔫 У каждого по 6 зарядов. Возможны самострелы. От админов всё рикошетит.\n⚠️ За ранения — мьют от 1 до 60 мин.\n⏳ До начала — %d сек.", g.title, intro, len(g.roster), strings.Join(names, ", "), seconds)
+	return fmt.Sprintf("Началась мексиканская дуэль%s\n\n%s\n\n👥 Участники (%d)\n%s\n\n⏳ До начала — %d сек.", g.title, intro, len(g.roster), strings.Join(names, ", "), seconds)
 }
 
 func (g *standoffGame) edit(bot *gotgbot.Bot, text string, kb gotgbot.InlineKeyboardMarkup) error {
@@ -124,8 +115,6 @@ func runStandoff(bot *gotgbot.Bot, ctx *ext.Context, r *rand.Rand, wait func(tim
 		return nil
 	}
 	g := &standoffGame{chat: m.Chat.Id, host: *u, scene: standoffScenes[r.IntN(len(standoffScenes))]}
-	g.entrance = r.IntN(len(standoffEntrances))
-	g.closeup = r.IntN(len(standoffCloseups))
 	if args := ctx.Args(); len(args) > 1 {
 		g.title += " «" + standoffText(strings.Join(args[1:], " "), 96) + "»"
 	}
@@ -178,7 +167,7 @@ func runStandoff(bot *gotgbot.Bot, ctx *ext.Context, r *rand.Rand, wait func(tim
 	if len(g.roster) < 2 {
 		return g.edit(bot, header+"\n\nНе набралось даже двоих. Сегодня обойдёмся без свидетелей и без мьютов.", empty)
 	}
-	if err := g.edit(bot, header+"\n\nНабор закрыт. "+g.scene.tension, empty); err != nil {
+	if err := g.edit(bot, header+"\n\n"+g.scene.trigger, empty); err != nil {
 		return err
 	}
 	admins, err := bot.GetChatAdministrators(g.chat, nil)
@@ -199,16 +188,18 @@ func runStandoff(bot *gotgbot.Bot, ctx *ext.Context, r *rand.Rand, wait func(tim
 		}
 	}
 	v := playStandoff(g.roster, r)
-	frames, log, personal := v.story(g.scene, g.host.Id, r)
-	for i := range frames {
-		deadline := start.Add(time.Minute + time.Duration(i+1)*time.Minute/time.Duration(len(frames)+1))
-		if i < len(frames)-1 && time.Now().After(deadline.Add(3*time.Second)) {
+	frames, log, personal := v.story(g.scene, r)
+	updates := min(standoffEdits, len(frames))
+	for i := range updates {
+		deadline := start.Add(time.Minute + time.Duration(i+1)*time.Minute/time.Duration(updates+1))
+		if i < updates-1 && time.Now().After(deadline.Add(3*time.Second)) {
 			continue
 		}
 		wait(deadline)
-		text := header + "\n\n" + strings.Join(frames[:i+1], "\n\n")
+		shown := (i + 1) * len(frames) / updates
+		text := standoffLive(header, frames[:shown])
 		if err := g.edit(bot, text, empty); err != nil {
-			if i == len(frames)-1 {
+			if i == updates-1 {
 				return err
 			}
 			slog.Warn("standoff scene edit failed")

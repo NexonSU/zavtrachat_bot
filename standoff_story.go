@@ -14,237 +14,262 @@ func standoffText(s string, n int) string {
 	return s
 }
 
+var standoffHits = []string{
+	"%s стреляет с разворота. %s пошатывается, между пальцами проступает кровь.",
+	"%s бьёт на вспышку. %s падает навзничь с раной под ключицей.",
+	"%s стреляет в упор. %s отступает на шаг и хватается за бок.",
+	"%s открывает огонь из укрытия. %s прижимает ладонь к рассечённой щеке.",
+	"%s стреляет на ходу. %s опускается на колено, сжимая раненое плечо.",
+	"%s ловит силуэт в дыму и стреляет. %s роняет оружие, рукав быстро темнеет.",
+	"%s стреляет из полумрака. %s пытается удержаться на ногах, зажимая рану на бедре.",
+	"%s успевает выстрелить из укрытия. %s отшатывается, кровь бежит по виску.",
+}
+
+var standoffMisses = []string{
+	"%s стреляет на звук. %s исчезает за укрытием.",
+	"%s стреляет с колена. %s уходит с линии огня за долю секунды до выстрела.",
+	"%s стреляет сквозь дым. %s уже по другую сторону укрытия.",
+	"%s стреляет на бегу. %s падает плашмя и перекатывается в сторону.",
+	"%s целится и стреляет. %s успевает отпрянуть, на воротнике остаётся прореха.",
+	"%s вскидывает оружие. %s ныряет в укрытие за мгновение до выстрела.",
+}
+
+var standoffSpells = []string{
+	"%s взмахивает палочкой из-за портьеры. %s падает на каменные плиты, рассечена бровь.",
+	"%s выпускает голубой луч. %s пытается разжать обожжённые пальцы.",
+	"%s шепчет заклинание. %s врезается в колонну и хватается за рёбра.",
+	"%s посылает вспышку вдоль стены. %s закрывает лицо, осколок камня задевает висок.",
+	"%s чертит в воздухе дугу. %s роняет палочку, на ладони проступает кровь.",
+}
+
 func (v volley) shotLine(s shot, sc standoffScene, variant, stray int) string {
 	from, to := v.players[s.from].name, v.players[s.aim].name
-	var lead string
-	switch s.bounce {
-	case "админ":
-		lead = []string{
-			"🪃 " + from + " целится. Под ударом " + to + ". На пути — " + sc.shield + ". Рикошет!",
-			"🪃 " + from + " открывает огонь. " + to + " даже не моргает. Срабатывает защита — " + sc.shield + ". Рикошет!",
-			"🪃 " + from + " бьёт точно в цель. Но цель — админ " + to + ". Звенит " + sc.shield + ". Рикошет!",
-			"🪃 " + from + " рискует проверить админские права. " + to + " проходит проверку. Рикошет!",
-			"🪃 " + from + " бьёт наверняка. " + to + " предъявляет иммунитет. Рикошет!",
-			"🪃 " + from + " стреляет. " + to + " отклоняет входящий запрос. Рикошет!",
-			"🪃 " + from + " пробует обойти защиту. " + to + " остаётся без царапин. Рикошет!",
-			"🪃 " + from + " целится в значок. " + to + " успевает его отполировать. Рикошет!",
-		}[variant%8]
+	if s.bounce > 0 {
+		openings := []string{
+			"🪃 " + from + " " + sc.shot + ". На линии огня — " + to + ". " + sc.ammo + " отскакивает",
+			"🪃 " + from + " стреляет с ходу. " + to + " принимает удар в грудь. " + sc.ammo + " отскакивает",
+			"🪃 " + from + " бьёт в упор. " + to + " остаётся на ногах. " + sc.ammo + " отскакивает",
+			"🪃 " + from + " стреляет сквозь дым. " + to + " на миг замирает. " + sc.ammo + " отскакивает",
+			"🪃 " + from + " стреляет с колена. Под ударом — " + to + ". " + sc.ammo + " отскакивает",
+			"🪃 " + from + " ловит цель в прицеле. Это " + to + ". " + sc.ammo + " отскакивает",
+		}
+		lead := openings[variant%len(openings)]
+		if sc.ammo == "Заклятие" && variant > 0 {
+			lead = "🪃 " + from + " выпускает луч. " + to + " вскидывает руки. Заклятие отскакивает"
+		}
 		if s.from == s.aim {
-			lead = "🪃 " + from + " случайно стреляет в себя. Выручает " + sc.shield + ". Рикошет!"
+			lead = fmt.Sprintf("🪃 %s случайно стреляет в себя. %s отскакивает", from, sc.ammo)
 		}
-	case "отражение и админ":
-		lead = "🪃 " + to + " отражает выстрел. " + from + " отвечает правами администратора. Двойной рикошет!"
-	case "отражение":
-		lead = "🪃 " + from + " атакует. " + to + " возвращает посылку отправителю. Рикошет!"
-	}
-	if lead != "" {
-		if s.accident != "" {
-			lead = "💥 Авария оружия! " + lead
-		}
-		if s.saved == "" && s.victim < 0 {
-			obstacles := []string{sc.scenery, "уходит куда-то вверх", "выбивает искры из камня", "теряется в дыму", "свистит над головами", "пролетает в миллиметре от уха ближайшего свидетеля", "исчезает из поля зрения", "чудом никого не задевает"}
-			return lead + " " + sc.ammo + " " + obstacles[stray%len(obstacles)] + "."
-		}
-		if s.victim >= 0 {
-			if s.victim == s.from {
-				return lead + " 🩸 Выстрел возвращается отправителю. Ранение получает " + from + "."
-			}
-			return lead + " 🩸 Ранение получает " + v.players[s.victim].name + "."
-		}
-	}
-	if s.saved != "" {
-		if lead == "" {
-			lead = "🍀 " + from + " атакует."
-		}
-		guard := map[string]string{"щит": sc.lucky, "чемодан": "чемодан с двойным дном", "сюжетная броня": "контракт на три продолжения", "помощь": "мгновенная помощь лекаря", "броня": "бронежилет"}[s.saved]
-		return lead + " " + v.players[s.protected].name + " избегает ранения. Спасает " + guard + "."
-	}
-	if s.victim < 0 {
-		if s.from == s.aim {
-			return "😅 " + from + " едва не попадает в себя. На этот раз мимо."
-		}
-		return fmt.Sprintf(standoffMisses[variant%len(standoffMisses)], from, to)
-	}
-	if s.accident != "" {
-		return "💥 " + from + " проверяет оружие. Оно разваливается прямо в руках. Одно ранение в счёт производителя."
-	}
-	if s.victim == s.from {
-		return fmt.Sprintf(standoffAccidents[variant%len(standoffAccidents)], from)
-	}
-	return fmt.Sprintf(standoffHits[variant%len(standoffHits)], from, to)
-}
-
-var standoffHits = []string{
-	"🩸 %s ловит момент. %s хватается за плечо.",
-	"💥 %s стреляет из укрытия. %s получает ранение и начинает искать укрытие получше.",
-	"🩸 %s целится в самую гущу. %s как раз там. Попадание!",
-	"💥 %s стреляет почти не глядя. %s получает ранение и требует посмотреть повтор.",
-	"🩸 %s попадает с разворота. %s теперь точно против продолжения переговоров.",
-	"💥 %s выбирает цель. %s не успевает пригнуться. Есть попадание.",
-	"🩸 %s ловит движение краем глаза. Секунду спустя %s зажимает рану.",
-	"💥 %s бьёт на звук. %s получает ранение и зарекается чихать в бою.",
-	"🩸 %s стреляет в темноту. Из темноты выходит %s с очень конкретной претензией. Ранение.",
-	"💥 %s закрывает глаза и стреляет. %s открывает глаза и видит кровь.",
-}
-var standoffMisses = []string{
-	"💨 %s стреляет. %s пригибается по совершенно другому поводу. Мимо.",
-	"💨 %s берёт на прицел. %s в этот момент делает шаг в сторону. Мимо.",
-	"💨 %s целится в упор. %s смотрит с недоумением. Обоим неловко.",
-	"💨 %s стреляет в силуэт. %s с интересом наблюдает со стороны.",
-	"💨 %s целится слишком долго. %s успевает уйти с линии огня.",
-	"💨 %s промахивается. %s благодарит за понимание.",
-}
-var standoffAccidents = []string{
-	"🤡 %s пытается повторить трюк из кино и попадает в себя. В кино была вторая попытка.",
-	"🤡 %s получает ранение. Подозреваемый и потерпевший — одно лицо.",
-	"🤡 %s проверяет, почему оружие не стреляет. Теперь стреляет. В ногу.",
-	"🤡 %s попадает в себя. Следствие исключает участие третьих лиц.",
-	"🤡 %s меняет хват. Минус одно целое колено.",
-}
-
-func (v volley) ending(sc standoffScene, host int64) string {
-	wounds, _, safe, _ := v.tally()
-	switch {
-	case v.peace:
-		return "🕊 Впервые в истории переговоров кто-то прочитал договор. Всем всё подходит. Оружие убирают."
-	case wounds == 0 && v.adminBounces() > 0:
-		return "Все целы. Декорации просят снять с администраторов полномочия."
-	case wounds == 0:
-		return "Ни царапины. Репутация присутствующих восстановлению не подлежит."
-	case safe == 0:
-		return "Все ранены. Впервые за вечер наступает полное взаимопонимание."
-	}
-	for _, p := range v.players {
-		if p.id == host && p.wounds > 0 && safe == len(v.players)-1 {
-			return "Пострадал только организатор. Похоже, все давно ждали этого приглашения."
-		}
-	}
-	return sc.end
-}
-
-// A short public cut and the complete log are built from the same shots.
-// Always retain a representative administrator deflection before ordinary misses.
-func (v volley) story(sc standoffScene, host int64, r *rand.Rand) (frames []string, log []string, personal []string) {
-	personal = make([]string, len(v.players))
-	frames = []string{sc.setup}
-	if v.peace {
-		return append(frames, v.ending(sc, host)), nil, personal
-	}
-	starter := v.players[r.IntN(len(v.players))].name
-	openers := []string{
-		"%s первым делом достаёт %s. Остальные делают свои выводы.",
-		"%s предлагает решить всё миром и на всякий случай достаёт %s.",
-		"%s просит минутку внимания. Для убедительности приходится достать %s.",
-		"%s кладёт на видное место %s. У всех сразу появляются встречные предложения.",
-		"%s достаёт %s. Сразу несколько человек вспоминают, что им пора.",
-		"%s поднимает %s. Кто-то шепчет, что это ещё можно объяснить.",
-		"%s достаёт %s и предлагает проголосовать. Воздержавшихся нет.",
-		"%s уверяет, что держит ситуацию под контролем. Пока получается держать только %s.",
-	}
-	frames = append(frames, sc.trigger+" "+fmt.Sprintf(openers[r.IntN(len(openers))], starter, sc.weapon))
-	var extras []string
-	for _, p := range v.players {
-		switch p.perk {
-		case "арсенал":
-			extras = append(extras, "🔥 "+p.name+" достаёт запасное оружие. Теперь зарядов двенадцать.")
-		case "хмель":
-			extras = append(extras, "🥴 "+p.name+" видит всех вдвойне. Сложнее прицелиться, зато движения непредсказуемы.")
-		case "подделка":
-			extras = append(extras, "🧵 "+p.name+" находит на броне этикетку «Реквизит».")
-		case "лекарь":
-			if p.wounds > 1 {
-				extras = append(extras, "🩹 "+p.name+" получает помощь. Срок восстановления сокращён вдвое с округлением вверх.")
-			}
-		}
-	}
-	var buckets [4][]int
-	var variants [5]int
-	for i := range variants {
-		variants[i] = r.IntN(100)
-	}
-	variants[0] = r.IntN(3) // Open with a shield specific to this setting.
-	stray := 0
-	own := make([][]string, len(v.players))
-	incoming := make([][]string, len(v.players))
-	for i, s := range v.shots {
-		priority := 3
-		switch {
-		case strings.Contains(s.bounce, "админ"):
-			priority = 0
-		case s.saved != "" || s.victim == s.from || s.bounce != "":
-			priority = 1
-		case s.victim >= 0:
-			priority = 2
-		}
-		buckets[priority] = append(buckets[priority], i)
-		kind := priority
-		if s.victim == s.from && s.bounce == "" {
-			kind = 4
-		}
-		line := v.shotLine(s, sc, variants[kind], stray)
-		variants[kind]++
-		if s.bounce != "" && s.victim < 0 && s.saved == "" {
-			stray++
-		}
-		log = append(log, line)
-		desc := v.players[s.aim].name
-		if s.aim == s.from {
-			desc = "в себя"
+		if s.bounce == 2 {
+			lead += " дважды"
 		}
 		switch {
 		case s.saved != "":
-			desc += " · спасение"
+			return lead + ". " + v.players[s.protected].name + " под ударом, но выручает " + sc.lucky + "."
+		case s.victim == s.from:
+			return lead + " и ранит стрелка в плечо."
 		case s.victim >= 0:
-			desc += " · ранение"
+			wounds := []string{" хватается за раненое плечо.", " оседает на пол, зажимая рану в боку.", " роняет оружие из простреленной руки.", " отшатывается, по щеке бежит кровь."}
+			return lead + ". " + v.players[s.victim].name + wounds[variant%len(wounds)]
 		default:
-			desc += " · мимо"
+			impacts := []string{sc.scenery, "со свистом уходит в темноту", "теряется в дыму", "проносится над головами"}
+			return lead + " и " + impacts[stray%len(impacts)] + "."
 		}
-		if s.bounce != "" || s.saved != "" {
-			desc = line
+	}
+	if s.saved != "" {
+		return fmt.Sprintf("🍀 %s %s. %s отступает на шаг. Удар принимает на себя %s.", from, sc.shot, to, sc.lucky)
+	}
+	if s.from == s.aim {
+		switch {
+		case s.accident != "":
+			return "💥 " + from + " стреляет. Оружие разрывается в руках, осколок впивается в ладонь."
+		case s.victim < 0:
+			return "💨 " + from + " оступается при выстреле. " + sc.ammo + " проходит впритирку к ноге."
+		default:
+			return "🩸 " + from + " падает на спину и случайно стреляет себе в ногу."
 		}
-		own[s.from] = append(own[s.from], desc)
-		if s.aim != s.from && s.bounce != "" {
+	}
+	if s.victim < 0 {
+		if variant == 0 {
+			return fmt.Sprintf("💨 "+sc.miss, from, to)
+		}
+		return fmt.Sprintf("💨 "+standoffMisses[(variant-1)%len(standoffMisses)], from, to)
+	}
+	if variant < len(sc.hits) {
+		return fmt.Sprintf("💥 "+sc.hits[variant], from, to)
+	}
+	more := standoffHits
+	if sc.ammo == "Заклятие" {
+		more = standoffSpells
+	}
+	return fmt.Sprintf("🩸 "+more[(variant-len(sc.hits))%len(more)], from, to)
+}
+
+// Prefer shots that tell us more than an ordinary hit, but never let a
+// second shot from one player displace another player from the public story.
+func (s shot) priority() int {
+	switch {
+	case s.victim == s.from:
+		return 5
+	case s.bounce > 0 && s.victim >= 0:
+		return 3
+	case s.bounce > 0:
+		return 1
+	case s.saved != "":
+		return 2
+	case s.victim >= 0:
+		return 4
+	default:
+		return 0
+	}
+}
+
+// Send up to twelve edits in a minute. If a single batch alone would
+// overflow a message, shorten only its live captions, keeping the full log.
+const standoffEdits = 12
+
+func (v volley) story(sc standoffScene, r *rand.Rand) (frames []string, log []string, personal []string) {
+	chosen := make([]int, len(v.players))
+	for i := range chosen {
+		chosen[i] = -1
+	}
+	// Keep the strongest ricochet in the public cut without crowding out
+	// direct hits when several shooters fire at the same protected player.
+	rebound := -1
+	for i, s := range v.shots {
+		if s.bounce > 0 && (rebound < 0 || s.priority() > v.shots[rebound].priority()) {
+			rebound = i
+		}
+		last := chosen[s.from]
+		if last < 0 || s.priority() > v.shots[last].priority() {
+			chosen[s.from] = i
+		}
+	}
+
+	if rebound >= 0 {
+		shooter := v.shots[rebound].from
+		if v.shots[chosen[shooter]].victim != shooter {
+			chosen[shooter] = rebound
+		}
+	}
+	// Choose the scene-specific lines for the highlights first. Reuse those
+	// exact lines in the chronological log and each affected player's report.
+	log = make([]string, len(v.shots))
+	hits := r.Perm(len(sc.hits))
+	poolSize := len(standoffHits)
+	if sc.ammo == "Заклятие" {
+		poolSize = len(standoffSpells)
+	}
+	for _, i := range r.Perm(poolSize) {
+		hits = append(hits, len(sc.hits)+i)
+	}
+	misses := []int{0}
+	for _, i := range r.Perm(len(standoffMisses)) {
+		misses = append(misses, i+1)
+	}
+	var hit, miss, rebounds, stray int
+	var shooters []int
+	for i, s := range v.shots {
+		if chosen[s.from] != i {
+			continue
+		}
+		variant := 0
+		switch {
+		case s.bounce > 0:
+			variant = rebounds
+			rebounds++
+		case s.saved != "" || s.from == s.aim:
+		case s.victim >= 0:
+			variant = hits[hit%len(hits)]
+			hit++
+		default:
+			variant = misses[miss%len(misses)]
+			miss++
+		}
+		log[i] = v.shotLine(s, sc, variant, stray)
+		if s.bounce > 0 && s.victim < 0 && s.saved == "" {
+			stray++
+		}
+		frames = append(frames, log[i])
+		shooters = append(shooters, s.from)
+	}
+	if len(frames) > standoffEdits {
+		// For a large crowd even one edit can cover dozens of shooters.
+		for b := range standoffEdits {
+			first, last := b*len(frames)/standoffEdits, (b+1)*len(frames)/standoffEdits
+			if _, over := truncateUTF16(strings.Join(frames[first:last], "\n"), 2650); !over {
+				continue
+			}
+			for i := first; i < last; i++ {
+				frames[i] = "💥 " + v.players[shooters[i]].name + " стреляет."
+			}
+		}
+	}
+	personal = make([]string, len(v.players))
+	own := make([][]string, len(v.players))
+	incoming := make([][]string, len(v.players))
+	for i, s := range v.shots {
+		if log[i] == "" {
+			log[i] = v.shotLine(s, sc, r.IntN(len(hits)), r.IntN(4))
+		}
+		line := log[i]
+		own[s.from] = append(own[s.from], line)
+		if s.bounce > 0 && s.aim != s.from {
 			incoming[s.aim] = append(incoming[s.aim], line)
 		}
 		dest := s.victim
 		if s.saved != "" {
 			dest = s.protected
 		}
-		if dest >= 0 && dest != s.from && !(dest == s.aim && s.bounce != "") {
+		if dest >= 0 && dest != s.from && !(dest == s.aim && s.bounce > 0) {
 			incoming[dest] = append(incoming[dest], line)
 		}
 	}
 	for i := range personal {
 		personal[i] = "🎯 Твои выстрелы\n" + strings.Join(own[i], "\n")
 		if len(incoming[i]) > 0 {
-			personal[i] += "\n\n🛡 В тебя\n" + strings.Join(incoming[i], "\n")
+			personal[i] += "\n\nВ тебя\n" + strings.Join(incoming[i], "\n")
 		}
 	}
-	chosen := make(map[int]bool)
-	for priority, list := range buckets {
-		for _, i := range list {
-			if len(chosen) >= 8 || (priority == 3 && len(chosen) >= 5) {
-				break
+	var extras []string
+	for _, p := range v.players {
+		switch p.perk {
+		case "арсенал":
+			extras = append(extras, "🔫 "+p.name+" берёт второе оружие. Всего 12 выстрелов.")
+		case "хмель":
+			extras = append(extras, "🥃 "+p.name+" едва держится на ногах. Прицел сбивается.")
+		case "подделка":
+			extras = append(extras, "🧵 "+p.name+" обнаруживает, что подкладка куртки пуста. Пластин нет.")
+		case "лекарь":
+			if p.wounds > 1 {
+				extras = append(extras, "🩹 "+p.name+" получает первую помощь. Срок восстановления сокращён вдвое.")
 			}
-			chosen[i] = true
-		}
-	}
-	if len(extras) > 0 {
-		frames = append(frames, extras[0])
-	}
-	for i, line := range log {
-		if chosen[i] {
-			frames = append(frames, line)
 		}
 	}
 	log = append(extras, log...)
-	frames = append(frames, "💨 "+v.ending(sc, host))
 	return
+}
+
+// Keep complete lines even when a large cast outgrows one Telegram message.
+func standoffLive(header string, frames []string) string {
+	start := len(frames)
+	units := betTextUnits(header) + 60
+	for start > 0 {
+		units += betTextUnits(frames[start-1]) + 1
+		if units > 3000 {
+			break
+		}
+		start--
+	}
+	if start > 0 {
+		header += fmt.Sprintf("\nВыстрелы %d–%d · полная запись в хронике", start+1, len(frames))
+	}
+	return header + "\n\n" + strings.Join(frames[start:], "\n")
 }
 
 func (v volley) final(header string, frames, log []string, host int64) (public, archive string) {
 	wounds, minutes, safe, reflected := v.tally()
-	summary := fmt.Sprintf("🏁 Итоги · участников — %d\nВыстрелов — %d · ранений — %d\nБез ранений — %d · мьют — %d мин", len(v.players), len(v.shots), wounds, safe, minutes)
+	summary := fmt.Sprintf("🏁 Итоги · участников — %d\nВыстрелов — %d · ранений — %d\nБез ранений — %d · суммарный мьют — %d мин", len(v.players), len(v.shots), wounds, safe, minutes)
 	if reflected > 0 {
 		summary += fmt.Sprintf("\n🪃 Рикошетов — %d", reflected)
 	}
@@ -257,9 +282,9 @@ func (v volley) final(header string, frames, log []string, host int64) (public, 
 		results = append(results, p.outcome())
 	}
 	resultsText := summary + "\n\n" + strings.Join(results, "\n")
-	story := strings.Join(frames, "\n\n")
+	story := strings.Join(frames, "\n")
 	public = header + "\n\n" + story + "\n\n" + resultsText
-	archive = public
+	archive = header + "\n\n" + resultsText
 	if len(log) > 0 {
 		archive += "\n\n📜 Все выстрелы и события\n" + strings.Join(log, "\n")
 	}

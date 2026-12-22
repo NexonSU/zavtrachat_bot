@@ -14,7 +14,7 @@ import (
 
 func TestStandoffRicochet(t *testing.T) {
 	r := rand.New(rand.NewPCG(11, 23))
-	v := volley{players: []fighter{{name: "Админ", admin: true}, {name: "Автор"}, {name: "Друг"}}}
+	v := volley{players: []fighter{{name: "Котек", admin: true}, {name: "Автор"}, {name: "Друг"}}}
 	for i := range 120 {
 		v.fire(i%2, 0, true, false, []int{1, 2}, r)
 	}
@@ -24,12 +24,12 @@ func TestStandoffRicochet(t *testing.T) {
 		t.Fatal(v.players)
 	}
 	for _, sc := range standoffScenes {
-		frames, log, personal := v.story(sc, 0, r)
-		if !strings.Contains(strings.Join(frames, " "), sc.shield) || !strings.Contains(personal[0], sc.scenery) || len(log) != 121 {
+		frames, log, personal := v.story(sc, r)
+		if !strings.Contains(strings.Join(frames, " "), "отскакивает") || !strings.Contains(personal[0], sc.scenery) || len(log) != 121 {
 			t.Fatal(sc.place)
 		}
 		for _, s := range v.shots {
-			if !strings.Contains(s.bounce, "админ") || s.victim == 0 {
+			if s.bounce == 0 || s.victim == 0 {
 				t.Fatal(s)
 			}
 		}
@@ -51,17 +51,13 @@ func TestStandoffSimulation(t *testing.T) {
 			t.Fatal(i)
 		}
 	}
-	var self, peace, bonus, protections int
+	var self, bonus, protections int
 	for round := range 2000 {
 		players := make([]fighter, 2+round%15)
 		for i := range players {
 			players[i] = fighter{id: int64(i + 1), admin: i%4 == 0, name: fmt.Sprintf("Игрок%d", i)}
 		}
 		v := playStandoff(players, r)
-		if v.peace {
-			peace++
-			continue
-		}
 		hits := 0
 		for _, s := range v.shots {
 			if s.victim >= 0 {
@@ -91,8 +87,8 @@ func TestStandoffSimulation(t *testing.T) {
 			t.Fatal(v)
 		}
 	}
-	if self*peace*bonus*protections == 0 {
-		t.Fatal(self, peace, bonus, protections)
+	if self*bonus*protections == 0 {
+		t.Fatal(self, bonus, protections)
 	}
 }
 
@@ -103,13 +99,19 @@ func TestStandoffLarge(t *testing.T) {
 		players[i] = fighter{id: int64(i + 1), name: strings.Repeat("🗿", 12), admin: i%5 == 1}
 	}
 	v := playStandoff(players, r)
-	frames, log, personal := v.story(standoffScenes[9], 1, r)
+	frames, log, personal := v.story(standoffScenes[9], r)
 	header := strings.Repeat("я", 200)
 	public, archive := v.final(header, frames, log, 1)
-	if len(personal) != 500 || len(log) < 3000 || !strings.Contains(public, "в хронике") || !strings.Contains(archive, "Все выстрелы") {
+	if len(frames) != 500 || len(personal) != 500 || len(log) < 3000 || !strings.Contains(public, "в хронике") || !strings.Contains(archive, "Все выстрелы") {
 		t.Fatal(public)
 	}
-	for _, s := range []string{public, header + strings.Join(frames, "\n\n")} {
+	for b := range standoffEdits {
+		first, last := b*len(frames)/standoffEdits, (b+1)*len(frames)/standoffEdits
+		if !strings.HasSuffix(standoffLive(header, frames[:last]), strings.Join(frames[first:last], "\n")) {
+			t.Fatal("skipped shooter in batch", b)
+		}
+	}
+	for _, s := range []string{public, standoffLive(header, frames)} {
 		if _, long := truncateUTF16(s, 3000); long {
 			t.Fatal("oversized", s)
 		}
@@ -130,7 +132,7 @@ func clickStandoff(bot *gotgbot.Bot, id, msg int64, action string) error {
 
 func TestStandoffLifecycle(t *testing.T) {
 	bot, c := setupTestEnv(t)
-	c.setResult("getChatAdministrators", []byte(`[{"status":"creator","user":{"id":42,"first_name":"Тест"}},{"status":"administrator","user":{"id":43,"first_name":"Админ"}}]`))
+	c.setResult("getChatAdministrators", []byte(`[{"status":"creator","user":{"id":42,"first_name":"Тест"}},{"status":"administrator","user":{"id":43,"first_name":"Котек"}}]`))
 	ctx := testContext(bot, "/mexicanstandoff@testbot С наступающим <&>", testUser(42))
 	ctx.Message.IsTopicMessage = true
 	ctx.Message.MessageThreadId = 99
@@ -187,8 +189,17 @@ func TestStandoffLifecycle(t *testing.T) {
 	}
 	final := edits[len(edits)-1].Params["text"].(string)
 	previous := edits[len(edits)-2].Params["text"].(string)
-	if !strings.HasPrefix(final, previous) || !strings.Contains(final, "Итоги · участников — 6") || strings.Count(final, "🛡") != 2 {
+	if !strings.HasPrefix(final, previous) || !strings.Contains(final, "Итоги · участников — 6") || strings.Contains(final, "🛡") || strings.Contains(strings.ToLower(final), "админ") {
 		t.Fatal(final)
+	}
+	if len(edits) != 11+1+6+1 {
+		t.Fatal("unexpected number of edits", len(edits))
+	}
+	for i, call := range edits[12:18] {
+		body := strings.SplitN(call.Params["text"].(string), "\n\n", 2)[1]
+		if strings.Count(body, "\n") != i || strings.Contains(body, "\n\n") {
+			t.Fatal(body)
+		}
 	}
 	t.Log(final)
 	var rows []StandoffResult
@@ -353,5 +364,89 @@ func TestStandoffBusyAndRouting(t *testing.T) {
 	}
 	if len(active.roster) != 1 || active.roster[0].id != 43 {
 		t.Fatal(active.roster)
+	}
+}
+
+func TestStandoffOneShotPerPlayer(t *testing.T) {
+	r := rand.New(rand.NewPCG(1234, 56))
+	for _, sc := range standoffScenes {
+		for _, n := range []int{2, 4, 6, 12, 16, 30} {
+			players := make([]fighter, n)
+			for i := range players {
+				players[i] = fighter{id: int64(i + 1), name: fmt.Sprintf("Игрок%02d", i), admin: i%3 == 0}
+			}
+			v := playStandoff(players, r)
+			highlights, log, personal := v.story(sc, r)
+			if len(highlights) != n {
+				t.Fatalf("expected %d, got %d", n, len(highlights))
+			}
+			selected := map[string]bool{}
+			for _, line := range highlights {
+				parts := strings.Fields(line)
+				if len(parts) < 3 || selected[parts[1]] || strings.Contains(line, "\n") {
+					t.Fatal(line)
+				}
+				selected[parts[1]] = true
+			}
+			for _, p := range players {
+				if !selected[p.name] {
+					t.Fatal(p.name)
+				}
+			}
+			allShots := log[len(log)-len(v.shots):]
+			for i, s := range v.shots {
+				if strings.Fields(allShots[i])[1] != players[s.from].name || !strings.Contains(personal[s.from], allShots[i]) {
+					t.Fatal(allShots[i])
+				}
+			}
+			public, archive := v.final("Заголовок", highlights, log, 1)
+			if n <= 6 && !strings.Contains(public, "\n\n"+strings.Join(highlights, "\n")+"\n\n🏁") {
+				t.Fatal(public)
+			}
+			for _, line := range highlights {
+				if !strings.Contains(archive, line) {
+					t.Fatal(line)
+				}
+			}
+			for _, text := range append(personal, public, archive) {
+				lower := strings.ToLower(text)
+				for _, bad := range []string{"админ", "иммунитет", "последний герой", "%!"} {
+					if strings.Contains(lower, bad) {
+						t.Fatalf("found %s in %s", bad, text)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestStandoffInvitationAndAccuracy(t *testing.T) {
+	for _, sc := range standoffScenes {
+		g := standoffGame{scene: sc, title: " «Тестируем»\n" + sc.place, roster: []fighter{{name: "Игорь"}, {name: "Ева"}}}
+		for sec := 60; sec > 0; sec -= 5 {
+			msg := g.invitation(sec)
+			for _, bad := range []string{"мьют", "заряд", "самострел", "рикошет", "админ", "правил"} {
+				if strings.Contains(strings.ToLower(msg), bad) {
+					t.Fatal(msg)
+				}
+			}
+			if !strings.Contains(msg, "Игорь, Ева") || !strings.Contains(msg, fmt.Sprintf("До начала — %d сек.", sec)) {
+				t.Fatal(msg)
+			}
+		}
+	}
+	r := rand.New(rand.NewPCG(100, 300))
+	var wounds, shots, safe int
+	const games = 10000
+	for range games {
+		v := playStandoff(make([]fighter, 6), r)
+		n, _, untouched, _ := v.tally()
+		wounds += n
+		shots += len(v.shots)
+		safe += untouched
+	}
+	t.Logf("%d games: %d wounds in %d shots, %d of %d unhurt", games, wounds, shots, safe, games*6)
+	if standoffAccuracy != 50 || wounds*100/shots < 45 || wounds*100/shots > 53 || safe > games*6/10 {
+		t.Fatal(wounds, shots, safe)
 	}
 }
