@@ -18,14 +18,16 @@ type fighter struct {
 type volley struct {
 	players []fighter
 	shots   []shot
-	peace   bool
 }
 
 type shot struct {
-	from, aim               int
-	victim, protected       int // -1 when no wound was inflicted
-	bounce, saved, accident string
+	from, aim         int
+	victim, protected int // -1 when no wound was inflicted
+	bounce            int // number of deflections before the final impact
+	saved, accident   string
 }
+
+const standoffAccuracy = 50
 
 var standoffMinutes = [...]int{0, 1, 3, 5, 10, 20, 60}
 var standoffPerks = []string{"щит", "броня", "чемодан", "отражение", "хмель", "арсенал", "лекарь", "сюжетная броня", "помощь", "подделка", "брак"}
@@ -42,10 +44,6 @@ func (p fighter) penalty() int {
 // and one outgoing shot per pass. Accidents, perks and rebounds can change it.
 func playStandoff(players []fighter, r *rand.Rand) volley {
 	v := volley{players: players}
-	if r.IntN(500) == 0 {
-		v.peace = true
-		return v
-	}
 	var ordinary []int
 	selfAt := make([]int, len(players))
 	for i := range players {
@@ -77,9 +75,9 @@ func playStandoff(players []fighter, r *rand.Rand) volley {
 			if broken {
 				j = i
 			}
-			chance := 20
+			chance := standoffAccuracy
 			if p.perk == "хмель" {
-				chance = 10
+				chance /= 2
 			}
 			if players[j].perk == "хмель" && !players[j].admin {
 				chance /= 2
@@ -102,7 +100,7 @@ func (v *volley) fire(i, j int, hit, broken bool, ordinary []int, r *rand.Rand) 
 		switch {
 		case q.admin:
 			q.reflected++
-			s.bounce = "админ"
+			s.bounce = 1
 			dest = -1
 			// Only non-admin participants or scenery can absorb a rebound.
 			// This also terminates an all-admin round without a retry loop.
@@ -111,11 +109,11 @@ func (v *volley) fire(i, j int, hit, broken bool, ordinary []int, r *rand.Rand) 
 			}
 		case q.perk == "отражение" && q.reflected == 0:
 			q.reflected++
-			s.bounce = "отражение"
+			s.bounce = 1
 			dest = i
 			if p.admin {
 				p.reflected++
-				s.bounce = "отражение и админ"
+				s.bounce = 2
 				dest = -1
 			}
 		}
@@ -148,16 +146,6 @@ func (v *volley) fire(i, j int, hit, broken bool, ordinary []int, r *rand.Rand) 
 	v.shots = append(v.shots, s)
 }
 
-func (v volley) adminBounces() int {
-	n := 0
-	for _, p := range v.players {
-		if p.admin {
-			n += p.reflected
-		}
-	}
-	return n
-}
-
 func (v volley) tally() (wounds, minutes, safe, reflected int) {
 	for _, p := range v.players {
 		wounds += p.wounds
@@ -171,9 +159,6 @@ func (v volley) tally() (wounds, minutes, safe, reflected int) {
 }
 
 func (p fighter) outcome() string {
-	if p.admin {
-		return fmt.Sprintf("🛡 %s · рикошетов — %d", p.name, p.reflected)
-	}
 	if p.wounds == 0 {
 		return "🍀 " + p.name + " · без ранений"
 	}
@@ -185,11 +170,7 @@ func (p fighter) outcome() string {
 }
 
 func (v volley) awards(host int64) string {
-	if v.peace {
-		return ""
-	}
 	var lines []string
-	_, _, safe, _ := v.tally()
 	best, worst := 0, 0
 	for _, p := range v.players {
 		best = max(best, p.hits)
@@ -212,22 +193,11 @@ func (v volley) awards(host int64) string {
 		}
 	}
 	if best > 0 {
-		add(fmt.Sprintf("🎯 Меткость дня (%d)", best), func(p fighter) bool { return p.hits == best })
+		add(fmt.Sprintf("🎯 Меткий глаз (%d %s)", best, ruPlural(best, "попадание", "попадания", "попаданий")), func(p fighter) bool { return p.hits == best })
 	}
-	if safe == 1 {
-		add("🏆 Последний герой", func(p fighter) bool { return p.wounds == 0 })
-	}
-	add("🤡 Сам себе враг", func(p fighter) bool { return p.self > 0 && p.hits > 0 })
-	add("🧠 Гений криминального мира", func(p fighter) bool { return p.self > 0 && p.hits == 0 })
+
 	if worst > 1 {
-		add("🧀 Дуршлаг", func(p fighter) bool { return p.wounds == worst && p.id != host })
-		add("⚰️ Организатор собственных похорон", func(p fighter) bool { return p.wounds == worst && p.id == host })
-	}
-	if len(lines) < 3 {
-		add("🫥 Статист", func(p fighter) bool { return p.hits == 0 && p.wounds == 0 && !p.admin })
-	}
-	if len(lines) < 3 {
-		add("🕊 Пацифист", func(p fighter) bool { return p.hits == 0 && p.self == 0 && p.wounds > 0 })
+		add(fmt.Sprintf("🧀 Дуршлаг (%d %s)", worst, ruPlural(worst, "рана", "раны", "ран")), func(p fighter) bool { return p.wounds == worst })
 	}
 	type pair struct{ a, b int }
 	pairs := make(map[pair]bool)
@@ -241,7 +211,7 @@ func (v volley) awards(host int64) string {
 		}
 		a, b := v.players[s.from].id, v.players[s.victim].id
 		if s.victim == s.from {
-			if s.bounce != "" {
+			if s.bounce > 0 {
 				karma[a] = true
 			}
 			continue
@@ -255,9 +225,10 @@ func (v volley) awards(host int64) string {
 		}
 		pairs[pair{s.from, s.victim}] = true
 	}
-	add("🪃 Карма", func(p fighter) bool { return karma[p.id] })
+	add("🤡 Сам себе киллер", func(p fighter) bool { return p.self > 0 && !karma[p.id] })
+	add("🪃 Возврат отправителю", func(p fighter) bool { return karma[p.id] })
 	add("🧿 Заговорённый", func(p fighter) bool { return lucky[p.id] >= 2 && p.wounds == 0 })
-	add("👯 Неразлучники", func(p fighter) bool { return duo[p.id] })
-	add("💔 Предательство", func(p fighter) bool { return traitor[p.id] })
+	add("🤝 Взаимность", func(p fighter) bool { return duo[p.id] })
+	add("💔 Огонь по организатору", func(p fighter) bool { return traitor[p.id] })
 	return strings.Join(lines[:min(5, len(lines))], "\n")
 }

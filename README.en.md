@@ -125,12 +125,12 @@ shown as unknown. Existing game counters and restriction rules are unchanged.
 **Mexican standoff.** Use `/mexicanstandoff Happy holidays` in the main group.
 The title is optional. The host joins automatically. Everyone can join or leave for
 one minute, with no player cap. At least two players are required. The next minute
-reveals the precomputed events in one of 12 settings.
+shows one shot per participant in one of 12 settings. The full log includes every
+shot. There is no winner.
 
-Each player starts with six shots at 20% base accuracy and a 5% chance of aiming one
-shot at themselves. Special events can change the odds. Hits on the Telegram chat
-owner and admins always bounce into scenery or onto a regular player, including the
-shooter. The game cancels if the admin list is unavailable. The base mute durations
+Each player starts with six shots at 50% base accuracy and a 5% chance of aiming one
+shot at themselves. Special events can change the odds. Ricochets can strike the
+scenery or another unprotected player, including the shooter. The base mute durations
 for 1 through 6+ wounds are 1, 3, 5, 10, 20 and 60 minutes. Existing restrictions are
 preserved.
 
