@@ -104,6 +104,7 @@ func commandListConfig() []commandList {
 		{gotgbot.BotCommand{Command: "invert", Description: "инвертировать медиа", IsEphemeral: true}, Invert},
 		{gotgbot.BotCommand{Command: "reverse", Description: "инвертировать медиа", IsEphemeral: true}, Invert},
 		{gotgbot.BotCommand{Command: "loop", Description: "залупить гифку", IsEphemeral: true}, Loop},
+		{gotgbot.BotCommand{Command: "mexicanstandoff", Description: "мексиканская дуэль для всех желающих", IsEphemeral: true}, MexicanStandoff},
 		{gotgbot.BotCommand{Command: "duel", Description: "вызвать на дуэль кого-нибудь", IsEphemeral: true}, Request},
 		{gotgbot.BotCommand{Command: "duelstats", Description: "посмотреть свою статистику дуэли", IsEphemeral: true}, Duelstats},
 		{gotgbot.BotCommand{Command: "ping", Description: "понг", IsEphemeral: true}, Ping},
@@ -170,7 +171,7 @@ func commandListConfig() []commandList {
 func commandMenus(commands []commandList) (group, private, admin []gotgbot.BotCommand) {
 	for _, entry := range commands {
 		switch entry.command.Command {
-		case "predict_admin", "addnope", "date", "giveme", "importphraseforms", "testbirthday", "testrandom":
+		case "predict_admin", "predict_public", "addnope", "date", "giveme", "importphraseforms", "testbirthday", "testrandom":
 			// These commands remain callable without a Telegram menu slot.
 			continue
 		case "anekdot", "isekai", "isekaitop", "meow", "pidorremovetoday", "ping", "woof":
@@ -179,7 +180,7 @@ func commandMenus(commands []commandList) (group, private, admin []gotgbot.BotCo
 		case "salvationlist", "salvationlistfull", "blesslistfull", "blesslist", "perf", "gifid":
 			private = append(private, entry.command)
 			continue
-		case "predict_public", "addbless", "ban", "bite", "bless", "debug", "debuguser", "delchatchannel", "finduserinmessage",
+		case "addbless", "ban", "bite", "bless", "debug", "debuguser", "delchatchannel", "finduserinmessage",
 			"gendercheck", "genderswap", "gigabite", "gigakill", "kick", "kill",
 			"kilobite", "kilomlem", "massrevive", "megabite", "megamlem", "megarevive",
 			"mute", "muted", "redemption", "remove", "restart", "resurrect", "revive",
@@ -205,6 +206,7 @@ func registerBotHandlers(dispatcher *ext.Dispatcher) {
 	//non-command handles
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix("pd:"), measureHandler("callback:predict", predictCallback)))
 	dispatcher.AddHandler(handlers.NewChatMember(nil, measureHandler("event:mute_member", OnMuteChatMember)))
+	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix("ms:"), measureHandler("callback:standoff", StandoffCallback)))
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix(mutedPrefix), measureHandler("callback:muted", MutedCallback)))
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Equal("russianroulette_accept"), measureHandler("callback:roulette_accept", Accept)))
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Equal("russianroulette_deny"), measureHandler("callback:roulette_deny", Deny)))

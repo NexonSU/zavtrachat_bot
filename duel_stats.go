@@ -25,11 +25,21 @@ func Duelstats(bot *gotgbot.Bot, context *ext.Context) error {
 	if err := DB.Model(&Stats{}).Select("COALESCE(SUM(count), 0)").Where("stat_type = ? AND context_id = ?", salvationStatType, context.Message.From.Id).Scan(&saves).Error; err != nil {
 		return err
 	}
+	extra, err := standoffStats(context.Message.From.Id)
+	if err != nil {
+		return err
+	}
 	if result.RowsAffected == 0 && saves == 0 {
+		if extra != "" {
+			return Reply(extra, *context)
+		}
 		return Reply("У тебя нет статистики.", *context)
 	}
 	winsMessage := prt.Sprintf("%d %v", duelist.Kills, ruPlural(duelist.Kills, "победа", "победы", "побед"))
 	deathsMessage := prt.Sprintf("%d %v", duelist.Deaths, ruPlural(duelist.Deaths, "смерть", "смерти", "смертей"))
 	savesMessage := prt.Sprintf("%d %v", saves, ruPlural(saves, "спасение", "спасения", "спасений"))
-	return Reply(prt.Sprintf("У тебя %s, %s и %s", winsMessage, deathsMessage, savesMessage), *context)
+	if extra != "" {
+		extra = "\n\n" + extra
+	}
+	return Reply(prt.Sprintf("У тебя %s, %s и %s", winsMessage, deathsMessage, savesMessage)+extra, *context)
 }
