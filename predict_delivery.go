@@ -205,11 +205,15 @@ func predPublic(bot *tg.Bot, db *gorm.DB, msg *tg.Message, x predAction) (predSc
 	return predPublish(bot, db, x, thread, msg.Chat.Username, time.Now().Unix())
 }
 
-func predReminder(bot *tg.Bot, db *gorm.DB, year int, now int64) error {
+func predReminder(bot *tg.Bot, db *gorm.DB, year int, expectedOwner, now int64) error {
+	// Check Telegram outside the lock and reject a reassignment during the lookup.
+	if !canManagePredictions(bot, expectedOwner) {
+		return nil
+	}
 	var owner, due int64
 	var s predScreen
 	err := predChange(db, year, Config.Chat, func(_ *gorm.DB, y *predictionYear) error {
-		if y.State != predClosed || y.SummaryPending || now >= y.PublishAt || y.unresolved() == 0 || !IsAdmin(y.Owner) || y.Owner <= 0 {
+		if y.State != predClosed || y.SummaryPending || now >= y.PublishAt || y.unresolved() == 0 || y.Owner != expectedOwner {
 			return nil
 		}
 		// Coalesce missed slots into a single private notification after downtime.
@@ -289,13 +293,13 @@ func predTick(bot *tg.Bot, db *gorm.DB, now int64) error {
 			_, err := predPublish(bot, db, predAction{op: "auto", year: y.Year}, 0, "", now)
 			errs = append(errs, err)
 		} else if predReminderDue(y, now) {
-			errs = append(errs, predReminder(bot, db, y.Year, now))
+			errs = append(errs, predReminder(bot, db, y.Year, y.Owner, now))
 		}
 	}
 	return errors.Join(errs...)
 }
 func predReminderDue(y predictionYear, now int64) bool {
-	if y.unresolved() == 0 || y.Owner <= 0 || !IsAdmin(y.Owner) {
+	if y.unresolved() == 0 || y.Owner <= 0 {
 		return false
 	}
 	for _, slot := range y.Reminders {
