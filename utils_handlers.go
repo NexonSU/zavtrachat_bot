@@ -106,6 +106,9 @@ func OnText(bot *gotgbot.Bot, context *ext.Context) error {
 	if context.Message == nil || context.Message.From == nil {
 		return nil
 	}
+	if handled, err := predAdminInput(bot, context); handled {
+		return err
+	}
 	if context.EffectiveChat.Id == Config.ReserveChat {
 		context.EffectiveMessage.Delete(bot, nil)
 		if !IsAdminOrModer(context.EffectiveUser.Id) && bot.Id != context.EffectiveUser.Id {
