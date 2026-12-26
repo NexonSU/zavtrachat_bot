@@ -235,6 +235,18 @@ func (m *GlobalMiddleware) CheckUpdate(b *gotgbot.Bot, ctx *ext.Context) bool {
 }
 
 func (m *GlobalMiddleware) HandleUpdate(b *gotgbot.Bot, cntx *ext.Context) error {
+	// Rapid inline votes are expected. Never forward a prediction callback
+	// (including its personal message and answer) to the antispam reporter.
+	if cntx.CallbackQuery != nil && strings.HasPrefix(cntx.CallbackQuery.Data, "pd:") {
+		return nil
+	}
+	if msg := cntx.Message; msg != nil && msg.From != nil && msg.EphemeralMessageId != 0 {
+		command, _, _ := strings.Cut(msg.Text, " ")
+		name, _, _ := strings.Cut(command, "@")
+		if strings.EqualFold(name, "/predict") || strings.EqualFold(name, "/predict_public") {
+			return nil
+		}
+	}
 	logText := ""
 	chat := ""
 	sender := ""

@@ -58,6 +58,9 @@ func commandListConfig() []commandList {
 		{gotgbot.BotCommand{Command: "khaleesi", Description: "заменить текст типо как кхалиси мем", IsEphemeral: true}, Khaleesi},
 		{gotgbot.BotCommand{Command: "set", Description: "сохранить гет", IsEphemeral: true}, Set},
 		{gotgbot.BotCommand{Command: "shrug", Description: "¯\\_(ツ)_/¯", IsEphemeral: true}, Shrug},
+		{gotgbot.BotCommand{Command: "predict", Description: "ежегодные прогнозы и архив", IsEphemeral: true}, predictCommand},
+		{gotgbot.BotCommand{Command: "predict_public", Description: "опубликовать приглашение к прогнозам", IsEphemeral: true}, predictPublicCommand},
+		{gotgbot.BotCommand{Command: "predict_admin", Description: "управление прогнозами в личке"}, predictAdminCommand},
 		{gotgbot.BotCommand{Command: "popularwords", Description: "популярные слова с учётом давности и частотой за 90 дней", IsEphemeral: true}, PopularWords},
 		{gotgbot.BotCommand{Command: "stats", Description: "топы чата (likes, mutes, mutetime, messages, words, saves, stickers, stickerpacks) и отчёт по слову (word)", IsEphemeral: true}, StatsTop},
 		{gotgbot.BotCommand{Command: "get", Description: "получить гет", IsEphemeral: true}, GetGet},
@@ -167,7 +170,7 @@ func commandListConfig() []commandList {
 func commandMenus(commands []commandList) (group, private, admin []gotgbot.BotCommand) {
 	for _, entry := range commands {
 		switch entry.command.Command {
-		case "addnope", "date", "giveme", "importphraseforms", "testbirthday", "testrandom":
+		case "predict_admin", "addnope", "date", "giveme", "importphraseforms", "testbirthday", "testrandom":
 			// These commands remain callable without a Telegram menu slot.
 			continue
 		case "anekdot", "isekai", "isekaitop", "meow", "pidorremovetoday", "ping", "woof":
@@ -176,7 +179,7 @@ func commandMenus(commands []commandList) (group, private, admin []gotgbot.BotCo
 		case "salvationlist", "salvationlistfull", "blesslistfull", "blesslist", "perf", "gifid":
 			private = append(private, entry.command)
 			continue
-		case "addbless", "ban", "bite", "bless", "debug", "debuguser", "delchatchannel", "finduserinmessage",
+		case "predict_public", "addbless", "ban", "bite", "bless", "debug", "debuguser", "delchatchannel", "finduserinmessage",
 			"gendercheck", "genderswap", "gigabite", "gigakill", "kick", "kill",
 			"kilobite", "kilomlem", "massrevive", "megabite", "megamlem", "megarevive",
 			"mute", "muted", "redemption", "remove", "restart", "resurrect", "revive",
@@ -200,6 +203,7 @@ func registerBotHandlers(dispatcher *ext.Dispatcher) {
 		dispatcher.AddHandler(handlers.NewCommand(entry.command.Command, measureHandler("/"+entry.command.Command, entry.response)))
 	}
 	//non-command handles
+	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix("pd:"), measureHandler("callback:predict", predictCallback)))
 	dispatcher.AddHandler(handlers.NewChatMember(nil, measureHandler("event:mute_member", OnMuteChatMember)))
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Prefix(mutedPrefix), measureHandler("callback:muted", MutedCallback)))
 	dispatcher.AddHandler(handlers.NewCallback(callbackquery.Equal("russianroulette_accept"), measureHandler("callback:roulette_accept", Accept)))
@@ -288,6 +292,7 @@ func main() {
 	defer stopSignals()
 
 	var reminders sync.WaitGroup
+	reminders.Go(func() { runPredictions(ctx, Bot, &DB) })
 	reminders.Go(func() { runPersonalReminders(ctx, Bot, &DB) })
 	reminders.Go(func() { runBetReminders(ctx, Bot, &DB, Config.Chat) })
 	reminders.Go(func() { runBirthdayReminders(ctx, Bot, &DB, Config.Chat) })

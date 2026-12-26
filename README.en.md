@@ -6,8 +6,8 @@ A Go Telegram bot for one specific chat. It works through the Bot API (long poll
 self-hosted Bot API server supported) and additionally uses an MTProto client for a few commands.
 State is kept in PostgreSQL.
 
-- 117 commands registered in `main.go`, including aliases
-- 137 Go source files and 376 test functions across 71 test files
+- 120 commands registered in `main.go`, including aliases
+- 155 Go source files and 466 test functions across 84 test files
 - GitHub Actions runs the tests and deploys the bot on a self-hosted runner
 - License — MIT
 - The project has used AI models since October 16, 2026, including local Strata models.
@@ -195,6 +195,7 @@ rather than unrelated source text. The requester-only rejection is exactly:
 |---|---|
 | `/get`, `/getall`, `/set`, `/del`, `/setgetowner` | "gets" — saved bot answers (text/media), inline selection via `@botname` |
 | `/sed`, `/khaleesi`, `/say` | pattern-based text replacement, meme-khaleesi, making the bot say a text |
+| `/predict` | Personal annual predictions and past results in the main group. Administrators use `/predict_admin` in private and `/predict_public` in the target topic. See the [setup and test guide in Russian](PREDICTIONS.md). |
 | `/popularwords` | Top ten words by recency-weighted lifetime usage. After daily spike adjustment, each occurrence loses half its weight every 180 days. The displayed count is raw usage over the last 90 calendar days including today. Only the requesting main chat member sees the reply. |
 | `/stats` | chat leaderboards: `likes`/`reactions` (likes per message), `mutes`/`blessings` (deaths), `mutetime`/`blesstime` (time muted), `messages`, `words`, `stickers`, `stickerpacks`, `saves` (in-game saves); period `day`/`week`, no period means all time; only messages from the main chat are counted |
 | `/advice`, `/anekdot`, `/releases` | an advice, a joke, a list of game releases |
