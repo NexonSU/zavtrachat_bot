@@ -71,7 +71,16 @@ func predError(err error, private bool) predScreen {
 }
 func predAdminInput(bot *tg.Bot, ctx *ext.Context) (bool, error) {
 	msg := ctx.Message
-	if msg.Chat.Type != "private" || msg.Chat.Id != msg.From.Id || !IsAdmin(msg.From.Id) || msg.Text == "" || strings.HasPrefix(msg.Text, "/") {
+	if msg.Chat.Type != "private" || msg.Chat.Id != msg.From.Id || msg.Text == "" || strings.HasPrefix(msg.Text, "/") {
+		return false, nil
+	}
+	// Don't query Telegram membership for unrelated private messages.
+	var dialog predictionDialog
+	result := DB.Select("admin").Where("admin = ? AND step IN ?", msg.From.Id, predInputSteps).Find(&dialog)
+	if result.Error != nil {
+		return true, result.Error
+	}
+	if result.RowsAffected == 0 {
 		return false, nil
 	}
 	s, handled, err := predAdmin(bot, &DB, msg.From.Id, msg.MessageId, predAction{op: "input"}, "", msg.Text)
@@ -117,7 +126,7 @@ func predictRoute(bot *tg.Bot, ctx *ext.Context, x predAction) error {
 	var s predScreen
 	var err error
 	if private {
-		if chat != user.Id || !IsAdmin(user.Id) || cb == nil && x.op != "home" {
+		if chat != user.Id || cb == nil && x.op != "home" {
 			return nil
 		}
 		var raw string
@@ -165,7 +174,7 @@ func predictRoute(bot *tg.Bot, ctx *ext.Context, x predAction) error {
 		}
 		return err
 	case "public", "invite", "keep", "wipe", "restore":
-		if !IsAdmin(user.Id) {
+		if !canManagePredictions(bot, user.Id) {
 			return nil
 		}
 		s, err = predPublic(bot, &DB, msg, x)

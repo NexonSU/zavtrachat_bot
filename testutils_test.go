@@ -257,6 +257,9 @@ func setupTestEnv(t *testing.T) (*gotgbot.Bot, *fakeBotClient) {
 	if err := db.AutoMigrate(&gotgbot.User{}, &Get{}, &AntiSpam{}, &Warn{}, &PidorStats{}, &PidorList{}, &Duelist{}, &StandoffResult{}, &StandoffHit{}, &Bless{}, &Salvation{}, &UserPhraseGender{}, &Nope{}, &Stats{}, &StatsWords{}, &StatsSticker{}, &Bets{}, &PersonalReminder{}, &MuteEvent{}, &QuoteBudget{}, &SweetBudget{}, &QuoteProtectedIdentity{}, &Birthday{}, &BirthdayDelivery{}, &BirthdayImport{}); err != nil {
 		t.Fatalf("migrate test db: %v", err)
 	}
+	if err := migratePredictions(db); err != nil {
+		t.Fatal(err)
+	}
 	DB = *db
 
 	Config = &Configuration{

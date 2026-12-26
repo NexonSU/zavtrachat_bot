@@ -17,9 +17,6 @@ import (
 func predTest(t *testing.T) (*tg.Bot, *fakeBotClient) {
 	t.Helper()
 	bot, c := setupTestEnv(t)
-	if err := migratePredictions(&DB); err != nil {
-		t.Fatal(err)
-	}
 	c.setResult("editEphemeralMessageText", []byte("true"))
 	c.setResult("editMessageText", []byte("true"))
 	c.setResult("getMyCommands", []byte(`[{"command":"predict","is_ephemeral":true}]`))
@@ -492,8 +489,9 @@ func TestPredictionPermissionsAndPrivateDelivery(t *testing.T) {
 	raw := d.Allowed[0]
 	x, _ := parsePrediction(raw)
 	Config.Admins = nil
-	_, handled, err := predAdmin(bot, &DB, 100, 101, x, raw, "")
-	if handled || err != nil {
+	Config.SysAdmin = 500
+	denied, handled, err := predAdmin(bot, &DB, 100, 101, x, raw, "")
+	if !handled || err != nil || !strings.Contains(denied.text, "нет прав") {
 		t.Fatal("revoked admin")
 	}
 	Config.Admins = []int64{100}
@@ -514,7 +512,7 @@ func TestPredictionPermissionsAndPrivateDelivery(t *testing.T) {
 func TestPredictionReminderOwner(t *testing.T) {
 	bot, c := predTest(t)
 	y := predFixture(t, &DB, 2027)
-	Config.Admins = []int64{100, 101}
+	c.setMemberStatus(101, "administrator")
 	predCheck(t, predChange(&DB, y.Year, y.Chat, func(_ *gorm.DB, y *predictionYear) error {
 		d := predictionDialog{Step: "owner"}
 		if warning := predSetting(bot, y, &d, "101"); warning != "" {
@@ -528,5 +526,64 @@ func TestPredictionReminderOwner(t *testing.T) {
 	calls := c.callsFor("sendMessage")
 	if len(calls) != 1 || calls[0].Params["chat_id"] != int64(101) {
 		t.Fatal(calls)
+	}
+}
+func TestPredictionChatAdminAccess(t *testing.T) {
+	bot, c := predTest(t)
+	Config.SysAdmin = 500
+	for _, tc := range []struct {
+		id    int64
+		role  string
+		allow bool
+	}{
+		{100, "member", true}, {500, "member", true}, {400, "administrator", true}, {401, "creator", true}, {300, "member", false}, {42, "member", false},
+	} {
+		c.clearCalls()
+		c.setMemberStatus(tc.id, tc.role)
+		m := testMessage("/predict_admin", testUser(tc.id))
+		m.Chat = tg.Chat{Id: tc.id, Type: "private"}
+		predCheck(t, predictAdminCommand(bot, ext.NewContext(bot, &tg.Update{Message: m}, nil)))
+		texts := c.sentTexts()
+		if len(texts) != 1 || strings.Contains(texts[0], "Управление прогнозами") != tc.allow || !tc.allow && !strings.Contains(texts[0], "нет прав") {
+			t.Fatal(tc, texts)
+		}
+		for _, call := range c.callsFor("getChatMember") {
+			if call.Params["chat_id"] != Config.Chat {
+				t.Fatal(call)
+			}
+		}
+	}
+	c.clearCalls()
+	var d predictionDialog
+	predCheck(t, DB.First(&d, 400).Error)
+	raw := d.Allowed[0]
+	x, _ := parsePrediction(raw)
+	_, _, err := predAdmin(bot, &DB, 400, 101, x, raw, "")
+	predCheck(t, err)
+	c.setMemberStatus(400, "member")
+	m := testMessage("2099", testUser(400))
+	m.Chat = tg.Chat{Id: 400, Type: "private"}
+	m.MessageId = 102
+	handled, err := predAdminInput(bot, ext.NewContext(bot, &tg.Update{Message: m}, nil))
+	predCheck(t, err)
+	if !handled || len(c.sentTexts()) != 1 || !strings.Contains(c.sentTexts()[0], "нет прав") {
+		t.Fatal(c.sentTexts())
+	}
+	c.clearCalls()
+	ctx := testContext(bot, "/predict_public", testUser(400))
+	ctx.Message.EphemeralMessageId = 101
+	ctx.Message.MessageId = 0
+	predCheck(t, predictPublicCommand(bot, ctx))
+	if len(c.sentTexts()) != 0 {
+		t.Fatal("public denial")
+	}
+	c.setMemberStatus(400, "administrator")
+	predCheck(t, predictPublicCommand(bot, ctx))
+	if len(c.sentTexts()) != 1 || c.sentTexts()[0] != "Сейчас нет активных опросов" {
+		t.Fatal(c.sentTexts())
+	}
+	c.setError("getChatMember", errors.New("timeout"))
+	if canManagePredictions(bot, 400) {
+		t.Fatal("fail open")
 	}
 }

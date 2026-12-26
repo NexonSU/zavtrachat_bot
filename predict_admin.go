@@ -251,11 +251,17 @@ func predWizardAction(d *predictionDialog, x predAction, input string) predScree
 	return predWizard(d, "")
 }
 
+func canManagePredictions(bot *tg.Bot, id int64) bool {
+	return id > 0 && (IsAdmin(id) || id == Config.SysAdmin || isTelegramChatAdmin(bot, id))
+}
+
+var predInputSteps = []string{"new", "text", "option", "criterion", "owner", "close", "publish", "reminder", "reconcile"}
+
 func predSetting(bot *tg.Bot, y *predictionYear, d *predictionDialog, input string) string {
 	if d.Step == "owner" {
 		id, err := strconv.ParseInt(input, 10, 64)
-		if err != nil || id <= 0 || !IsAdmin(id) {
-			return "Нужен ID администратора бота."
+		if err != nil || !canManagePredictions(bot, id) {
+			return "Нужен ID администратора прогнозов."
 		}
 		if _, err = bot.SendMessage(id, fmt.Sprintf("Проверка личных сообщений для прогнозов на %d год.", y.Year), nil); err != nil {
 			return "Не удалось написать администратору. Попроси его открыть диалог с ботом."
@@ -297,8 +303,8 @@ func predSetting(bot *tg.Bot, y *predictionYear, d *predictionDialog, input stri
 // The persisted dialog is also a single-use list of allowed actions. Buttons
 // from older screens can't perform a second mutation or target a new question.
 func predAdmin(bot *tg.Bot, db *gorm.DB, id, message int64, x predAction, raw, input string) (predScreen, bool, error) {
-	if id <= 0 || !IsAdmin(id) {
-		return predScreen{}, false, nil
+	if !canManagePredictions(bot, id) {
+		return screen(0, "У тебя нет прав для управления прогнозами."), true, nil
 	}
 	var s predScreen
 	handled := true
@@ -315,7 +321,7 @@ func predAdmin(bot *tg.Bot, db *gorm.DB, id, message int64, x predAction, raw, i
 			return result.Error
 		}
 		if x.op == "input" {
-			if result.RowsAffected == 0 || !slices.Contains([]string{"new", "text", "option", "criterion", "owner", "close", "publish", "reminder", "reconcile"}, d.Step) {
+			if result.RowsAffected == 0 || !slices.Contains(predInputSteps, d.Step) {
 				handled = false
 				return nil
 			}
