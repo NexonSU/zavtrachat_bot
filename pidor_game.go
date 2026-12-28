@@ -45,18 +45,22 @@ func pidorAt(bot *gotgbot.Bot, context *ext.Context, now time.Time) error {
 			}
 			return err
 		}
-		TargetChatMember, err := Bot.GetChatMember(context.Message.Chat.Id, pidorToday.Id, nil)
+		TargetChatMember, err := bot.GetChatMember(context.Message.Chat.Id, pidorToday.Id, nil)
 		if err != nil {
-			DB.Delete(&pidorToday)
-			return Reply(fmt.Sprintf("Я нашел пидора дня, но похоже, что с <a href=\"tg://user?id=%v\">%v</a> что-то не так, так что попробуйте еще раз, пока я удаляю его из игры! Ошибка:\n<code>%v</code>", pidorToday.Id, pidorToday.Username, err.Error()), *context)
+			// A Telegram lookup failure does not establish that the user left.
+			return Reply("Не удалось проверить участника. Попробуйте запустить розыгрыш ещё раз.", *context)
 		}
+		winner := TargetChatMember.GetUser()
 		if TargetChatMember.GetStatus() == "left" {
 			DB.Delete(&pidorToday)
-			return Reply(fmt.Sprintf("Я нашел пидора дня, но похоже, что <a href=\"tg://user?id=%v\">%v</a> вышел из этого чата (вот пидор!), так что попробуйте еще раз, пока я удаляю его из игры!", pidorToday.Id, pidorToday.Username), *context)
+			return Reply(fmt.Sprintf("Я нашел пидора дня, но похоже, что %v вышел из этого чата (вот пидор!), так что попробуйте еще раз, пока я удаляю его из игры!", gameMention(winner)), *context)
 		}
 		if TargetChatMember.GetStatus() == "kicked" {
 			DB.Delete(&pidorToday)
-			return Reply(fmt.Sprintf("Я нашел пидора дня, но похоже, что <a href=\"tg://user?id=%v\">%v</a> был забанен в этом чате (получил пидор!), так что попробуйте еще раз, пока я удаляю его из игры!", pidorToday.Id, pidorToday.Username), *context)
+			return Reply(fmt.Sprintf("Я нашел пидора дня, но похоже, что %v был забанен в этом чате (получил пидор!), так что попробуйте еще раз, пока я удаляю его из игры!", gameMention(winner)), *context)
+		}
+		if err := saveUser(&DB, winner); err != nil {
+			return err
 		}
 		pidor.UserID = pidorToday.Id
 		pidor.Date = now
@@ -70,24 +74,38 @@ func pidorAt(bot *gotgbot.Bot, context *ext.Context, now time.Time) error {
 			{"Стоять! Не двигаться! Ты объявлен пидором дня, ", "Ого, вы посмотрите только! А пидор дня то - ", "Пидор дня обыкновенный, 1шт. - ", ".∧＿∧ \n( ･ω･｡)つ━☆・*。 \n⊂  ノ    ・゜+. \nしーＪ   °。+ *´¨) \n         .· ´¸.·*´¨) \n          (¸.·´ (¸.·'* ☆ ВЖУХ И ТЫ ПИДОР, ", "Ага! Поздравляю! Сегодня ты пидор - ", "Кажется, пидор дня - ", "Анализ завершен. Ты пидор, "},
 		}
 		message := messages[0][RandInt(0, len(messages[0])-1)]
-		sentMsg, err := bot.SendMessage(context.Message.Chat.Id, message, &gotgbot.SendMessageOpts{ParseMode: gotgbot.ParseModeHTML})
+		opts := &gotgbot.SendMessageOpts{ParseMode: gotgbot.ParseModeHTML}
+		if context.Message.IsTopicMessage {
+			opts.MessageThreadId = context.Message.MessageThreadId
+		}
+		sentMsg, err := bot.SendMessage(context.Message.Chat.Id, message, opts)
 		if err != nil {
 			return err
 		}
-		for i := 1; i <= 3; i++ {
-			duration := time.Second * time.Duration(i*2)
+		// Keep the draw locked until the public announcement is sent.
+		for i := 1; i < 3; i++ {
+			time.Sleep(2 * time.Second)
 			message += "\n" + messages[i][RandInt(0, len(messages[i])-1)]
-			if i == 3 {
-				message += fmt.Sprintf("<a href=\"tg://user?id=%v\">%v</a>", pidorToday.Id, pidorToday.Username)
-			}
-			go func(text string, duration time.Duration) {
-				time.Sleep(duration)
-				bot.EditMessageText(&gotgbot.EditMessageTextOpts{ChatId: context.Message.Chat.Id, MessageId: sentMsg.MessageId, Text: text, ParseMode: gotgbot.ParseModeHTML})
-			}(message, duration)
+			// Cosmetic edits must not prevent the final notification.
+			bot.EditMessageText(&gotgbot.EditMessageTextOpts{ChatId: context.Message.Chat.Id, MessageId: sentMsg.MessageId, Text: message, ParseMode: gotgbot.ParseModeHTML})
+		}
+		time.Sleep(2 * time.Second)
+		final := messages[3][RandInt(0, len(messages[3])-1)] + gameMention(winner)
+		_, err = bot.SendMessage(context.Message.Chat.Id, final, opts)
+		return err
+	}
+	var winner gotgbot.User
+	member, err := bot.GetChatMember(context.Message.Chat.Id, pidor.UserID, nil)
+	if err == nil {
+		winner = member.GetUser()
+		if err := saveUser(&DB, winner); err != nil {
+			return err
 		}
 	} else {
-		DB.Model(PidorList{}).Where(pidor.UserID).First(&pidorToday)
-		return Reply(fmt.Sprintf("Согласно моей информации, по результатам сегодняшнего розыгрыша пидор дня - %v!", pidorToday.Username), *context)
+		winner.Id = pidor.UserID
+		if err := gamePlayers().Where("p.id = ?", pidor.UserID).Scan(&winner).Error; err != nil {
+			return err
+		}
 	}
-	return nil
+	return Reply(fmt.Sprintf("Согласно моей информации, по результатам сегодняшнего розыгрыша пидор дня - %v!", gameMention(winner)), *context)
 }

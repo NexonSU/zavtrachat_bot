@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -163,6 +164,7 @@ func TestDailyDrawMidnightAndDST(t *testing.T) {
 	}
 	midnight := time.Date(2026, 10, 25, 0, 0, 0, 0, loc)
 	before := midnight.Add(-time.Nanosecond)
+	client.Errors = map[string]error{"getChatMember": errors.New("offline")}
 	DB.Create(&PidorList{Id: 42, Username: "yesterday"})
 	DB.Create(&PidorList{Id: 43, Username: "today"})
 	DB.Create(&PidorStats{Date: before, UserID: 42})

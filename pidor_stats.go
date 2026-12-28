@@ -19,7 +19,7 @@ func Pidorstats(bot *gotgbot.Bot, context *ext.Context) error {
 
 	var i = 0
 	var year = time.Now().Year()
-	var username string
+	var player gotgbot.User
 	var count int64
 	if len(context.Args()) == 2 {
 		argYear, err := strconv.Atoi(context.Args()[1])
@@ -37,22 +37,18 @@ func Pidorstats(bot *gotgbot.Bot, context *ext.Context) error {
 	var pidorall strings.Builder
 	pidorall.WriteString("Топ-10 пидоров за " + strconv.Itoa(year) + " год:\n\n")
 	start := time.Date(year, 1, 1, 0, 0, 0, 0, time.Local)
-	result, err := DB.Table("pidor_stats").
-		Select("pidor_lists.username, COUNT(*) AS count").
-		Joins("JOIN pidor_lists ON pidor_lists.id = pidor_stats.user_id").
-		Where("pidor_stats.date >= ? AND pidor_stats.date < ?", start, start.AddDate(1, 0, 0)).
-		Group("pidor_stats.user_id, pidor_lists.username").Order("count DESC").Limit(10).Rows()
+	result, err := gameRanking(DB.Table("pidor_stats").Where("date >= ? AND date < ?", start, start.AddDate(1, 0, 0))).Rows()
 	if err != nil {
 		return err
 	}
 	defer result.Close()
 	for result.Next() {
-		err := result.Scan(&username, &count)
+		err := result.Scan(&player.Id, &player.Username, &player.FirstName, &player.LastName, &count)
 		if err != nil {
 			return err
 		}
 		i++
-		pidorall.WriteString(prt.Sprintf("%v. %v - %d %v\n", i, username, count, ruPlural(count, "раз", "раза", "раз")))
+		pidorall.WriteString(prt.Sprintf("%v. %v - %d %v\n", i, gameName(player), count, ruPlural(count, "раз", "раза", "раз")))
 	}
 	DB.Model(PidorList{}).Count(&count)
 	pidorall.WriteString(prt.Sprintf("\nВсего участников — %d", count))
