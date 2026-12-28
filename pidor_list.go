@@ -13,10 +13,10 @@ func Pidorlist(bot *gotgbot.Bot, context *ext.Context) error {
 		return Denied(bot, context)
 	}
 	var pidorlist string
-	var pidor PidorList
+	var pidor gotgbot.User
 	var i = 0
 	var err error
-	result, err := DB.Model(&PidorList{}).Rows()
+	result, err := gamePlayers().Order("p.id").Rows()
 	if err != nil {
 		return err
 	}
@@ -27,7 +27,11 @@ func Pidorlist(bot *gotgbot.Bot, context *ext.Context) error {
 			return err
 		}
 		i++
-		pidorlist += strconv.Itoa(i) + ". @" + pidor.Username + " (" + strconv.FormatInt(pidor.Id, 10) + ")\n"
+		name := gameName(pidor)
+		if pidor.Username != "" {
+			name = "@" + name
+		}
+		pidorlist += strconv.Itoa(i) + ". " + name + " (" + strconv.FormatInt(pidor.Id, 10) + ")\n"
 		if len(pidorlist) > 3900 {
 			err = Reply(pidorlist, *context)
 			if err != nil {

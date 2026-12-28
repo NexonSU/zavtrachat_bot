@@ -273,12 +273,21 @@ func TestPidor(t *testing.T) {
 
 	// First draw of the day: picks a random registered player and posts the sequence.
 	DB.Create(&PidorList{Id: 777, Username: "target", FirstName: "Цель"})
-	if err := Pidor(bot, testContext(bot, "/pidor", testUser(42))); err != nil {
-		t.Fatalf("Pidor: %v", err)
+	client.Results = map[string]json.RawMessage{"getChatMember": json.RawMessage(`{"status":"member","user":{"id":777,"first_name":"New","username":"new_handle"}}`)}
+	ctx := testContext(bot, "/pidor", testUser(42))
+	ctx.Message.IsTopicMessage = true
+	ctx.Message.MessageThreadId = 91
+	if err := Pidor(bot, ctx); err != nil {
+		t.Fatal(err)
 	}
-	if n := len(client.callsFor("sendMessage")); n != 1 {
-		t.Errorf("Pidor: sendMessage calls = %d, want 1 (edits happen in background goroutines)", n)
+	sends := client.callsFor("sendMessage")
+	if len(sends) != 2 || len(client.callsFor("editMessageText")) != 2 {
+		t.Fatalf("unexpected animation: %v", client.Calls)
 	}
+	if !strings.HasSuffix(client.sentTexts()[1], `<a href="tg://user?id=777">new_handle</a>`) || sends[1].Params["ephemeral_message_parameters"] != nil || sends[1].Params["message_thread_id"] != int64(91) {
+		t.Fatalf("unexpected final: %v", sends)
+	}
+	client.Results["getChatMember"] = json.RawMessage(`{"status":"member","user":{"id":777,"first_name":"A & B","last_name":"<C>"}}`)
 	var statsCount int64
 	DB.Model(&PidorStats{}).Count(&statsCount)
 	if statsCount != 1 {
@@ -296,7 +305,7 @@ func TestPidor(t *testing.T) {
 		t.Fatalf("Pidor (second): %v", err)
 	}
 	texts := client.sentTexts()
-	want := "Согласно моей информации, по результатам сегодняшнего розыгрыша пидор дня - target!"
+	want := "Согласно моей информации, по результатам сегодняшнего розыгрыша пидор дня - " + `<a href="tg://user?id=777">A &amp; B &lt;C&gt;</a>!`
 	if len(texts) != 1 || texts[0] != want {
 		t.Errorf("Pidor (second) sent %q, want %q", texts, want)
 	}
@@ -333,12 +342,12 @@ func TestPidorGetChatMemberError(t *testing.T) {
 		t.Fatalf("Pidor: %v", err)
 	}
 	texts := client.sentTexts()
-	if len(texts) != 1 || !strings.Contains(texts[0], "что-то не так") {
-		t.Errorf("Pidor sent %q, want broken-user message", texts)
+	if len(texts) != 1 || !strings.Contains(texts[0], "Не удалось проверить участника") {
+		t.Errorf("Pidor sent %q, want retry message", texts)
 	}
 	var pidor PidorList
-	if err := DB.First(&pidor, 777).Error; err == nil {
-		t.Error("Pidor: broken user should be removed from the game")
+	if err := DB.First(&pidor, 777).Error; err != nil {
+		t.Error("Pidor: transient lookup failure removed a player")
 	}
 }
 
@@ -785,5 +794,26 @@ func TestAllBets(t *testing.T) {
 	texts = client.sentTexts()
 	if len(texts) != 1 || !strings.Contains(texts[0], "foo bar") || !strings.Contains(texts[0], "old bet") {
 		t.Errorf("AllBets (all) sent %q, want both bets", texts)
+	}
+}
+
+func TestGameProfileRefresh(t *testing.T) {
+	bot, client := setupTestEnv(t)
+	DB.Create(&PidorList{Id: 777, Username: "old_handle"})
+	DB.Create(&PidorStats{UserID: 777, Date: time.Now()})
+	for _, user := range []gotgbot.User{{Id: 777, Username: "updated"}, {Id: 777, FirstName: "A & B"}} {
+		if err := saveUser(&DB, user); err != nil {
+			t.Fatal(err)
+		}
+		for _, handler := range []func(*gotgbot.Bot, *ext.Context) error{Pidorall, Pidorstats, Pidorlist} {
+			client.clearCalls()
+			if err := handler(bot, testContext(bot, "/test", testUser(100))); err != nil {
+				t.Fatal(err)
+			}
+			texts := client.sentTexts()
+			if len(texts) != 1 || !strings.Contains(texts[0], gameName(user)) || strings.Contains(texts[0], "old_handle") || strings.Contains(texts[0], "@A") {
+				t.Fatalf("unexpected name: %q", texts)
+			}
+		}
 	}
 }
