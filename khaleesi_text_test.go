@@ -10,6 +10,8 @@ func TestKhaleesiWords(t *testing.T) {
 	title := func(s string) string { r := []rune(s); r[0] = unicode.ToUpper(r[0]); return string(r) }
 	for _, tc := range []struct{ input, want string }{
 		{"найди", "няйди"},
+		{"нельзя", "низя"},
+		{"донельзя", "донизя"},
 		{"этом", "этём"},
 		{"боте", "боти"},
 		{"команду", "комяндю"},
